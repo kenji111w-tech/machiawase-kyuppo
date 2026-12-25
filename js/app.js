@@ -633,6 +633,7 @@
   window.MACHI = {
     key: KEY, store: function () { return store; }, cur: function () { return cur; },
     cellPoint: function (c) { var r = cv.getBoundingClientRect(); return { x: r.left + ((c % cur.S.W) + 0.5) * geo.s, y: r.top + (((c / cur.S.W) | 0) + 0.5) * geo.s }; },
-    startStage: startStage, startDaily: startDaily, shareText: shareText, reduced: reduced, geo: function () { return geo; }
+    startStage: startStage, startDaily: startDaily, shareText: shareText, reduced: reduced, geo: function () { return geo; },
+    setBeat: function (sec) { BEAT = sec; }
   };
 })();

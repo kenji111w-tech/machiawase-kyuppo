@@ -1,0 +1,13 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0">
+<canvas id="c" width="512" height="512"></canvas>
+<script src="../js/kyuppo-rig.js"></script><script src="../js/art.js"></script>
+<script>
+// アイコン：空と 草の 上に 2人の キュッポが ならび、まん中に カメラ（まちあわせの 写真）
+var g = document.getElementById('c').getContext('2d'), A = MachiArt, W = 512;
+var sky = g.createLinearGradient(0, 0, 0, W); sky.addColorStop(0, '#8FD0F4'); sky.addColorStop(1, '#FFF8E6'); g.fillStyle = sky; g.fillRect(0, 0, W, W);
+g.fillStyle = '#9ED67F'; g.beginPath(); g.moveTo(0, 330); g.quadraticCurveTo(256, 280, 512, 330); g.lineTo(512, 512); g.lineTo(0, 512); g.fill();
+for (var i = 0; i < 7; i++) A.E(g, 60 + i * 65, 440, 9, 9, '#fff', '#7DBE5E', 3);
+A.camera(g, 256, 130, 70);
+A.kyuppo(g, 160, 330, 92, { a: 0, expr: 'happy', earUp: true, extra: true });
+A.kyuppo(g, 352, 330, 92, { a: 1, expr: 'wink', earUp: true, extra: true });
+</script>

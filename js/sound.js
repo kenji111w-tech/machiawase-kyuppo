@@ -33,7 +33,7 @@
     s.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = f || 900; bp.Q.value = q || 0.9; g.gain.value = vol || 0.05;
     s.connect(bp); bp.connect(g); g.connect(master); s.start(t0);
   }
-  var MUS = window.KyuMusic ? window.KyuMusic.create({ tracks: { plaza: { url: 'audio/machi.m4a', len: 61.714286 } }, vol: 0.16, ctx: ensure }) : null;
+  var MUS = window.KyuMusic ? window.KyuMusic.create({ tracks: { plaza: { url: 'audio/machi.m4a', len: 60.952381 } }, vol: 0.16, ctx: ensure }) : null;
   function bgmSync() { if (!MUS) return; MUS.setEnabled(!muted && bgmOn); MUS.duck(performance.now() < duckUntil); }
   function fanfare(sec) { duckUntil = performance.now() + sec * 1000; bgmSync(); clearTimeout(duckT); duckT = setTimeout(bgmSync, sec * 1000 + 30); }
   if (MUS) MUS.setTrack('plaza');
