@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ja" data-kyu-theme="bright">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>まちあわせキュッポ</title>
+<meta name="description" content="キュッポたちの 道を 指で 描いて、みんなが 同じ拍に ゴールへ。ぶつからないように 時間を そろえる パズル。手作り10ステージと 毎日かわる 今日の1問、記念写真の アルバム。">
+<meta name="theme-color" content="#9FD8F7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="まちあわせ">
+<meta name="kyuppo-game" content="machiawase-kyuppo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/machi.css">
+<link rel="stylesheet" href="css/kyu-ui.css">
+</head>
+<body class="mk">
+
+<!-- タイトル -->
+<section class="screen wrap" id="scr-title">
+  <div id="other-games-slot"></div>
+  <div class="hero" aria-hidden="true"><canvas id="hero-cv"></canvas></div>
+  <h1 class="title-logo">まちあわせ<span>キュッポ</span></h1>
+  <p class="lead">道を 描いて、みんな 同じ拍に ゴール。<br>そろったら はい、チーズ！</p>
+  <div class="ready-actions">
+    <button class="btn primary big" id="btn-daily"><span class="d-main">今日の1問</span><small id="daily-sub"></small></button>
+    <button class="btn big" id="btn-stages"><span class="d-main">ステージ</span><small id="stage-sub">★ 0 / 30</small></button>
+  </div>
+  <div class="sub-actions">
+    <button class="btn small" id="btn-album">アルバム</button>
+    <button class="btn small" id="btn-settings">設定</button>
+  </div>
+</section>
+
+<!-- ステージえらび -->
+<section class="screen wrap" id="scr-stages" hidden>
+  <div class="head">
+    <button class="iconbtn" id="btn-st-back" aria-label="タイトルへ">もどる</button>
+    <h2>ステージ</h2>
+    <div class="head-stars" id="st-stars">★ 0</div>
+  </div>
+  <div class="st-grid" id="st-grid"></div>
+  <p class="note">クリアすると 次の ステージが ひらきます。<br>★1 クリア ／ ★2 描きなおし 3回まで ／ ★3 いちばん 早い 拍で まちあわせ</p>
+</section>
+
+<!-- ゲーム中 -->
+<section class="screen play" id="scr-play" data-kyuppo-play hidden>
+  <div class="hud">
+    <button class="iconbtn" id="btn-quit" aria-label="やめる">✕</button>
+    <div class="hud-title"><b id="p-name">ステージ 1</b><small id="p-sub"></small></div>
+    <button class="iconbtn" id="btn-reset" aria-label="ぜんぶ 消す（R）">↺</button>
+  </div>
+  <div class="abar" id="abar" aria-label="到着バー（それぞれの 着く拍）">
+    <div class="abar-track" id="abar-track"></div>
+    <div class="abar-msg" id="abar-msg" aria-live="polite"></div>
+  </div>
+  <p class="p-lead" id="p-lead"></p>
+  <div class="board-wrap" id="board-wrap">
+    <canvas id="board" role="img" aria-label="庭の 地図。キュッポから 指で なぞって 道を 描く"></canvas>
+    <div class="beat-tip" id="beat-tip" hidden></div>
+  </div>
+  <p class="p-msg" id="p-msg" aria-live="polite"></p>
+  <div class="p-bar">
+    <button class="btn" id="btn-reset2">↺ 消す</button>
+    <button class="btn primary" id="btn-run">▶ スタート</button>
+  </div>
+</section>
+
+<!-- クリア（記念写真） -->
+<section class="screen wrap" id="scr-clear" hidden>
+  <div class="photo-box" id="photo-box">
+    <canvas id="photo-cv" width="720" height="540" role="img" aria-label="記念写真"></canvas>
+    <div class="flash" id="flash"></div>
+  </div>
+  <div class="clear-info">
+    <div class="c-stars" id="c-stars" aria-label="ほし"></div>
+    <div class="c-line" id="c-line"></div>
+    <div class="c-badges" id="c-badges"></div>
+    <ul class="c-miss" id="c-miss"></ul>
+  </div>
+  <div class="res-actions">
+    <button class="btn primary big" id="btn-next">次へ</button>
+    <div class="row2">
+      <button class="btn small" id="btn-share">共有</button>
+      <button class="btn small" id="btn-again">もう一度</button>
+    </div>
+    <p class="note" id="c-note"></p>
+  </div>
+</section>
+
+<!-- アルバム -->
+<section class="screen wrap" id="scr-album" hidden>
+  <div class="head">
+    <button class="iconbtn" id="btn-al-back" aria-label="タイトルへ">もどる</button>
+    <h2>アルバム</h2>
+    <div class="head-stars" id="al-count">0 まい</div>
+  </div>
+  <div class="cal-head">
+    <button class="iconbtn" id="cal-prev" aria-label="前の月">‹</button>
+    <b id="cal-title">2026年12月</b>
+    <button class="iconbtn" id="cal-next" aria-label="次の月">›</button>
+  </div>
+  <div class="cal" id="cal"></div>
+  <p class="note">今日の1問を クリアすると その日の 記念写真が はられます。</p>
+</section>
+
+<!-- 設定 -->
+<section class="screen wrap" id="scr-settings" hidden>
+  <div class="head">
+    <button class="iconbtn" id="btn-se-back" aria-label="タイトルへ">もどる</button>
+    <h2>設定</h2>
+    <div></div>
+  </div>
+  <div class="set-list">
+    <div class="set-row"><span>効果音</span><button class="switch" id="set-sound" aria-pressed="true">オン</button></div>
+    <div class="set-row"><span>音楽</span><button class="switch" id="set-bgm" aria-pressed="true">オン</button></div>
+    <div class="set-row"><span>動きを へらす</span>
+      <div class="seg" role="group" aria-label="動きを へらす">
+        <button class="switch" data-motion="auto">自動</button><button class="switch" data-motion="reduce">へらす</button><button class="switch" data-motion="full">ふつう</button>
+      </div>
+    </div>
+    <div class="set-row"><span>記録の ひきつぎ</span><button class="btn small" id="set-records">記録（コード）</button></div>
+  </div>
+  <div class="howto">
+    <h3>遊び方</h3>
+    <ol>
+      <li>キュッポから 指（マウス）で なぞって、ゴールの 📷 まで 道を 描く。もどると 消える。</li>
+      <li>道の 点 1つが 1拍。ふつうは 1ます 1拍、のんびり（からを せおった子）は 2拍。</li>
+      <li>上の 到着バーで 着く拍を そろえる。同じ拍・同じ ます は ぶつかる（赤く 光る）。</li>
+      <li>▶ スタート（スペースキー）で 試し走り。何回でも ためせる。R で ぜんぶ 消す。</li>
+    </ol>
+  </div>
+  <p class="note">記録は この端末の 中だけに 保存されます。広告・課金は ありません。</p>
+</section>
+
+<!-- アルバムの 写真 -->
+<div class="modal" id="ph-modal" hidden role="dialog" aria-modal="true" aria-label="記念写真">
+  <div class="sheet">
+    <canvas id="ph-big" width="720" height="540"></canvas>
+    <p class="ph-cap" id="ph-cap"></p>
+    <div class="row2"><button class="btn small" id="ph-share">共有</button><button class="btn small" id="ph-close">とじる</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/kyuppo-rig.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/stages.js"></script>
+<script src="js/daily.js"></script>
+<script src="js/art.js"></script>
+<script src="js/kyu-music.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/app.js"></script>
+<script src="https://kenji111w-tech.github.io/kit/kyuppo-brand.js" defer></script>
+</body>
+</html>

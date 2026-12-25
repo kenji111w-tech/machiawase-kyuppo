@@ -92,9 +92,10 @@
   function timeline(S, ag, path, waits) {
     waits = waits || {};
     var pos = [path[0]], seg = [], t = 0, bad = -1, waitSum = 0;
-    for (var i = 0; i < path.length - 1; i++) {
+    for (var i = 0; i < path.length; i++) {
       var w = S.bench[path[i]] ? Math.min(3, waits[i] | 0) : 0;
       if (w) { seg.push({ t0: t, t1: t + w, from: path[i], to: path[i], wait: true, i: i }); for (var k = 0; k < w; k++) pos.push(path[i]); t += w; waitSum += w; }
+      if (i === path.length - 1) break;
       var s = step(S, path[i], path[i + 1], ag.slow);
       if (!s && S.slideFrom[path[i]] && S.slideFrom[path[i]].to === path[i + 1] && walkable(S, path[i + 1])) s = { to: path[i + 1], cost: 1, slide: true };
       if (!s || s.to !== path[i + 1] || (i > 0 && path[i + 1] === path[i - 1])) { bad = i + 1; break; }
