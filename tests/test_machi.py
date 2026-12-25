@@ -57,17 +57,17 @@ def kit_route(route):
         route.abort()
 
 
-def page(b, base, w=390, h=844, storage=None, init=None, reduced=False, iso=None):
+def page(b, base, w=390, h=844, storage=None, init=None, reduced=False, iso=None, kit=True):
     ctx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=1, has_touch=True, locale="ja-JP", timezone_id="Asia/Tokyo",
                         accept_downloads=True, reduced_motion="reduce" if reduced else "no-preference")
-    ctx.route(kyuppo_kit_pw.PATTERN, kit_route)
+    ctx.route(kyuppo_kit_pw.PATTERN, kit_route if kit else (lambda r: r.abort()))
     if storage is not None:
         ctx.add_init_script("try{ if(!sessionStorage.getItem('__s')){ localStorage.setItem(%s,%s); sessionStorage.setItem('__s','1'); } }catch(e){}" % (json.dumps(KEY), json.dumps(json.dumps(storage))))
     if iso: ctx.add_init_script(clock(iso))
     if init: ctx.add_init_script(init)
     pg = ctx.new_page()
     pg.on("pageerror", lambda e: page_errors.append("%s: %s" % (pg.url, e)))
-    pg.on("console", lambda m: m.type == "error" and page_errors.append("console: " + m.text))
+    pg.on("console", lambda m: m.type == "error" and (kit or "kenji111w-tech.github.io/kit" not in ((m.location or {}).get("url", ""))) and page_errors.append("console: " + m.text))
     pg.goto(base); pg.wait_for_selector("#scr-title:not([hidden])"); pg.wait_for_timeout(300)
     pg.evaluate("MACHI.setBeat(0.06)")
     return ctx, pg
@@ -410,6 +410,14 @@ def run_tests(b, base):
         pg.wait_for_function("!!(window.KyuppoBrand && window.KyuppoBrand.openRecords)", timeout=5000)
         pg.click("#set-records"); pg.wait_for_timeout(300)
         ok(pg.locator(".kyb-panel").count() == 1, "記録（KW1）：キットの パネルが 開く")
+        ctx.close()
+
+        # キットが 読めなくても 遊べる
+        ctx, pg = page(b, base, kit=False)
+        pg.evaluate("MACHI.startStage(0)"); pg.wait_for_timeout(100)
+        draw_solution(pg, solution(pg)); pg.click("#btn-run")
+        ok(wait_clear(pg), "キットが 読めなくても 遊べる")
+        pg.evaluate("document.getElementById('btn-again').click()"); pg.evaluate("MACHI.cur() && 0")
         ctx.close()
 
     # ---------- 360×740：盤と ボタンが 重ならない ----------
