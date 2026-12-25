@@ -253,6 +253,7 @@ def run_tests(b, base):
         ok(pg.evaluate("MACHI.store().stages.s01.stars") == 3, "記録に ★ が のこる")
         photo = pg.evaluate("()=>{const g=document.getElementById('photo-cv').getContext('2d'); const d=g.getImageData(360,300,1,1).data; return d[3]}")
         ok(photo == 255, "記念写真が 描かれる")
+        pg.wait_for_timeout(800)
         shot(pg, "clear_photo.png")
         pg.click("#btn-next"); pg.wait_for_timeout(150)
         ok(cur(pg, "c.def.id") == "s02", "次へ → 2面")

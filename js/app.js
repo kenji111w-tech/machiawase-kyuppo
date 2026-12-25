@@ -412,7 +412,10 @@
       var tl = cur.tls[a], p = cur.run && cur.phase !== 'edit' ? E.where(S, tl, Math.min(t, tl.len)) : E.xy(S, ag.start);
       // ゴールでは ならぶ
       var dg = Math.abs(p.x - gx) + Math.abs(p.y - gy);
-      if (dg < 1) { var ang = (a / nA) * Math.PI * 2 - Math.PI / 2, rr = 0.24 * (1 - dg); p = { x: p.x + Math.cos(ang) * rr, y: p.y + Math.sin(ang) * rr }; }
+      if (dg < 1) { var ang = (a / nA) * Math.PI * 2 - Math.PI * 3 / 4, rr = (nA > 2 ? 0.36 : 0.28) * (1 - dg); p = { x: p.x + Math.cos(ang) * rr, y: p.y + Math.sin(ang) * rr }; }
+      // ぶつかった 2人は 少し はなして 見せる
+      var hc = cur.phase === 'stopped' && cur.run && cur.run.col;
+      if (hc && (hc.a === a || hc.b === a) && hc.kind === 'same') p = { x: p.x + (hc.a === a ? -0.2 : 0.2), y: p.y };
       var o = { a: a, n: ag.n, slow: ag.slow, expr: face(a, t, now) };
       if (!reduced()) {
         if (cur.phase === 'run' && !(tl.arrive >= 0 && t >= tl.arrive)) { var bb = (t * (ag.slow ? 0.5 : 1)) % 1; o.bob = -Math.abs(Math.sin(bb * Math.PI)) * 0.1; }
@@ -421,7 +424,7 @@
         else { var id = Rig.pose('idle', now / 1000 + a * 0.6); o.bob = id.dy; o.sx = id.sx; o.sy = id.sy; }
         if (o.expr === 'normal' && (now / 1000 + a * 1.3) % 3.4 < 0.14) o.expr = 'blink';
       }
-      var R = s * (nA > 3 ? 0.36 : 0.4) * (dg < 1 ? 0.85 : 1);
+      var R = s * (nA > 3 ? 0.36 : 0.4) * (dg < 1 ? (nA > 2 ? 0.7 : 0.82) : 1);
       if (cur.sel === a && cur.drag) { A.E(g, cx(p.x), cx(p.y) + R * 0.2, R * 1.15, R * 1.15, 'rgba(255,255,255,.55)', A.AG[a].path, 2.5); }
       A.kyuppo(g, cx(p.x), cx(p.y) - R * 0.05, R, o);
     });

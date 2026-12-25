@@ -157,6 +157,15 @@
     [[10, 54], [88, 52], [74, 58]].forEach(function (t) { E(g, t[0] * u, t[1] * H / 100, 6 * u, 5.4 * u, '#5FAE5E'); });
     E(g, 18 * u, 16 * H / 100, 7 * u, 3.4 * u, 'rgba(255,255,255,.85)'); E(g, 24 * u, 14 * H / 100, 5 * u, 3 * u, 'rgba(255,255,255,.85)');
     E(g, 80 * u, 22 * H / 100, 6 * u, 3 * u, 'rgba(255,255,255,.8)');
+    // 旗の かざり（まちあわせ成功の おいわい）
+    var fl = ['#F5C21B', '#62B8F2', '#F28C9E', '#78C56E'];
+    g.strokeStyle = '#8A5A35'; g.lineWidth = Math.max(1.5, W * 0.004); g.beginPath(); g.moveTo(0, H * 0.24); g.quadraticCurveTo(W / 2, H * 0.36, W, H * 0.24); g.stroke();
+    for (var f = 0; f < 11; f++) {
+      var u0 = (f + 0.5) / 11, fx = u0 * W, fy = H * 0.24 + Math.sin(u0 * Math.PI) * H * 0.06, fw = W * 0.032;
+      g.beginPath(); g.moveTo(fx - fw, fy); g.lineTo(fx + fw, fy); g.lineTo(fx, fy + fw * 2.1); g.closePath(); g.fillStyle = fl[f % 4]; g.fill();
+    }
+    // 草の 花
+    for (var q = 0; q < 9; q++) { var qx = ((q * 37 + 11) % 100) * u, qy = H * (0.8 + ((q * 53) % 17) / 100); E(g, qx, qy, W * 0.008, W * 0.008, q % 2 ? '#FFFFFF' : '#FFD23F'); }
     var list = p.agents, n = list.length, R = Math.min(W / (n * 2.35 + 0.6), H * 0.19);
     var faces = FACE[p.face] || FACE.smile;
     for (var i = 0; i < n; i++) {
@@ -164,6 +173,7 @@
       kyuppo(g, x, y, R, { a: list[i].a, n: list[i].n, slow: list[i].slow, expr: faces[i % 4], earUp: p.face !== 'relief', extra: true });
       if (p.face === 'relief') { g.save(); g.translate(x + R * 0.62, y - R * 0.5); E(g, 0, 0, R * 0.09, R * 0.14, '#8FD8FF', LINE, Math.max(1, R * 0.03)); g.restore(); }
     }
+    if (p.face !== 'relief') { var sp = [[0.12, 0.42], [0.88, 0.4], [0.2, 0.7], [0.82, 0.72]]; sp.forEach(function (z, i) { star(g, z[0] * W, z[1] * H, W * (i % 2 ? 0.018 : 0.026), '#FFD23F', '#E0A900'); }); }
     // フレーム
     g.strokeStyle = '#FFFFFF'; g.lineWidth = Math.max(6, W * 0.025); g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, W - g.lineWidth, H - g.lineWidth);
     if (opt.text !== false) {
