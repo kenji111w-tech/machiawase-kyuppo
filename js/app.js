@@ -113,6 +113,7 @@
     $('p-name').textContent = o.title;
     $('p-sub').textContent = S.agents.length + '人・目標 ' + o.def.target + '拍で ★3';
     $('p-lead').textContent = o.lead || '';
+    $('btn-run').disabled = false;
     setMsg('');
     recompute();
     show('play');
@@ -158,15 +159,15 @@
   function layout() {
     if (!cur || curScr !== 'play') return;
     var wrap = $('board-wrap'), w = wrap.clientWidth, h = wrap.clientHeight, S = cur.S;
-    var s = Math.max(20, Math.floor(Math.min(w / S.W, h / S.H, 76)));
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
-    geo = { s: s, dpr: dpr, W: S.W * s, H: S.H * s };
+    var s = Math.max(20, Math.floor(Math.min(w / S.W, h / (S.H + 0.3), 76)));
+    var dpr = Math.min(2, window.devicePixelRatio || 1), oy = Math.round(s * 0.3);   // 上の 段の 耳が 切れないように
+    geo = { s: s, dpr: dpr, oy: oy, W: S.W * s, H: S.H * s + oy };
     cv.style.width = geo.W + 'px'; cv.style.height = geo.H + 'px';
     cv.width = Math.round(geo.W * dpr); cv.height = Math.round(geo.H * dpr);
   }
   window.addEventListener('resize', function () { layout(); });
   function cellAt(e) {
-    var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / geo.s, y = (e.clientY - r.top) / geo.s;
+    var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / geo.s, y = (e.clientY - r.top - geo.oy) / geo.s;
     if (x < 0 || y < 0 || x >= cur.S.W || y >= cur.S.H) return -1;
     return (y | 0) * cur.S.W + (x | 0);
   }
@@ -353,14 +354,15 @@
     var S = cur.S, s = geo.s, T = now / 1000;
     g.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
     g.clearRect(0, 0, geo.W, geo.H);
+    g.translate(0, geo.oy);
     for (var c = 0; c < S.N; c++) A.tile(g, S, c, (c % S.W) * s, ((c / S.W) | 0) * s, s, reduced() ? 0 : T);
     // ぶつかる ところ（試し走りの 前に 赤く）
     var cols = cur.phase === 'edit' ? cur.cols : (cur.run && cur.phase === 'stopped' && cur.run.col ? [cur.run.col] : []);
-    var pulse = reduced() ? 0.6 : 0.45 + 0.3 * Math.sin(T * 6);
+    var pulse = reduced() ? 0.55 : 0.55 + 0.15 * Math.sin(T * 6);
     cols.forEach(function (h) {
       h.cells.forEach(function (cc) {
         var x = (cc % S.W) * s, y = ((cc / S.W) | 0) * s;
-        g.fillStyle = 'rgba(226,59,59,' + (pulse * 0.55) + ')'; A.rr(g, x + 2, y + 2, s - 4, s - 4, s * 0.16); g.fill();
+        g.fillStyle = 'rgba(226,59,59,' + pulse + ')'; A.rr(g, x + 2, y + 2, s - 4, s - 4, s * 0.16); g.fill();
         g.strokeStyle = 'rgba(226,59,59,.95)'; g.lineWidth = Math.max(2, s * 0.06); g.stroke();
       });
       g.fillStyle = '#fff'; g.strokeStyle = '#E23B3B'; g.lineWidth = 2;
@@ -632,7 +634,7 @@
   // テスト・確かめ用（遊びには 使わない）
   window.MACHI = {
     key: KEY, store: function () { return store; }, cur: function () { return cur; },
-    cellPoint: function (c) { var r = cv.getBoundingClientRect(); return { x: r.left + ((c % cur.S.W) + 0.5) * geo.s, y: r.top + (((c / cur.S.W) | 0) + 0.5) * geo.s }; },
+    cellPoint: function (c) { var r = cv.getBoundingClientRect(); return { x: r.left + ((c % cur.S.W) + 0.5) * geo.s, y: r.top + geo.oy + (((c / cur.S.W) | 0) + 0.5) * geo.s }; },
     startStage: startStage, startDaily: startDaily, shareText: shareText, reduced: reduced, geo: function () { return geo; },
     setBeat: function (sec) { BEAT = sec; }
   };
