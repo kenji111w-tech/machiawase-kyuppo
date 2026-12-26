@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """まちあわせキュッポ の テスト（Playwright）。 python3 tests/test_machi.py [--no-shots] [--only 名前,名前]
 自分で 127.0.0.1 に サーバーを立て、終わったら それだけ 止める。キットは 手元の kenji111w-tech.github.io/kit を使う
-（記録の 許可リストに "machiawase." が まだ ないので、テストの 中だけ キットに 足して 読む）。"""
+（手元の キットに "machiawase." が まだ なければ、テストの 中だけ 足して 読む）。"""
 import functools, http.server, json, os, re, socketserver, subprocess, sys, threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -49,7 +49,9 @@ KIT_PATCH = "{ id: 'ten-puzzle', name: 'メイクテン', prefix: ['ten-puzzle.'
 def kit_route(route):
     p = kyuppo_kit_pw._local_path(route.request.url)
     if p and p.name == "kyuppo-brand.js":
-        body = p.read_text(encoding="utf-8").replace(KIT_PATCH, KIT_PATCH + ",\n    { id: 'machiawase-kyuppo', name: 'まちあわせキュッポ', prefix: ['machiawase.'] }")
+        body = p.read_text(encoding="utf-8")
+        if "'machiawase-kyuppo'" not in body:   # ポータルの キットに もう 入っていれば そのまま（2026-12-27 から 入っている）
+            body = body.replace(KIT_PATCH, KIT_PATCH + ",\n    { id: 'machiawase-kyuppo', name: 'まちあわせキュッポ', prefix: ['machiawase.'] }")
         route.fulfill(body=body, content_type="application/javascript")
     elif p:
         route.fulfill(path=str(p))
