@@ -128,3 +128,6 @@ h1, h2, h3, p { margin: 0; }
 
 @media (max-height: 640px) { .p-lead { font-size: 12px; min-height: 0; } .hero canvas { height: 110px; } }
 html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation-duration: .001s !important; transition-duration: .001s !important; }
+/* 音楽・効果音の 大きさ（FM 音源の BGM と いっしょに 追加） */
+.vol-row > span { flex: 0 0 auto; white-space: nowrap; }
+.vol-row > input { flex: 1 1 auto; min-width: 0; max-width: 220px; min-height: 40px; accent-color: var(--accent); }

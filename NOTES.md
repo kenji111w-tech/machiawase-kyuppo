@@ -9,9 +9,9 @@
 - `js/stages.js`：手作り 10面（地図の 文字は ファイルの 頭に）。`target`＝いちばん 早い まちあわせの 拍（★3）
 - `js/daily.js`：今日の1問の 生成（答えが 先 → 門を 足す → ソルバーで 目標の拍）
 - `js/art.js`：絵（キュッポは 共通リグ `js/kyuppo-rig.js` の 顔＋ 子ごとの フードの 色。地面・記念写真）
-- `js/app.js`：画面と 進行。`js/sound.js`：効果音（WebAudio）＋ BGM（`js/kyu-music.js`・`audio/machi.m4a`）
-- 曲：`tools/audio/machi_track.py`（オリジナル「まちあわせの 広場」F メジャー 126BPM 32小節＝60.95秒ループ。synth.py は ui-refresh の 共通シンセの 写し）
-  `python3 tools/audio/machi_track.py /tmp/machi.wav && ffmpeg -y -i /tmp/machi.wav -c:a aac -b:a 56k -ac 1 audio/machi.m4a`（長さを 変えたら sound.js の len も）
+- `js/app.js`：画面と 進行。`js/sound.js`：効果音（WebAudio・矩形波＋ノイズ）＋ BGM（FM 音源。`js/kyu-fm.js`＝KYUPPO WORKS 共通エンジン brand/fm の 写し・曲は `js/fm-songs.js`）
+- 曲：オリジナル「ひろばの 時計」E♭ メジャー 112BPM 36小節＝77.1秒ループ（`js/fm-songs.js`）。読みこみのあと OfflineAudioContext で 書き出して 切れ目なく ループ。
+  聞いて 確かめる：`python3 tools/fm/render_preview.py [出力フォルダ] [秒数]`（ピーク・つなぎ目・声の数も 出す）。設定に 音楽・効果音の 大きさ（`set.bgmVol`・`set.sfxVol` 0〜100）
 - アイコン：`python3 tools/make_icons.py`（`tools/icon.html`）
 
 ## ルール（engine.js の 頭に くわしく）
@@ -38,7 +38,7 @@
 - `node tools/verify.js`：10面が 解ける・目標の拍が 合う・しくみ（ベンチ・ぬかるみ・橋・すべり台）が 要る・今日の1問 400日が 解けて 答えが 決まりに 合う・golden。
 - `python3 tests/test_machi.py [--no-shots] [--only draw,collide,clear,gimmick,stages,daily,settings,layout,title]`
   自分で サーバーを 立てる。キットは 手元の `kenji111w-tech.github.io/kit` を 読み、テストの 中だけ 許可リストに `machiawase.` を 足す。
-- 記録の キー：`machiawase.v1` だけ（`{v, stages:{id:{stars,best,wait0,short}}, daily:{日付:{num,T,target,stars,wait0,short,face,agents,paths}}, set:{sound,bgm,motion}}`）。
+- 記録の キー：`machiawase.v1` だけ（`{v, stages:{id:{stars,best,wait0,short}}, daily:{日付:{num,T,target,stars,wait0,short,face,agents,paths}}, set:{sound,bgm,motion,bgmVol,sfxVol}}`）。
 
 ## のこり・つぎ（v1 では やらない）
 広告・課金・サブスク／10面より 後の しくみ（一方通行・時間で ひらく門・ワープ・おつかい・日かげ）／ほかの人の 道・友だちの 写真／月の テーマ。

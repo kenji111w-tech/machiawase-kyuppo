@@ -117,6 +117,8 @@
   <div class="set-list">
     <div class="set-row"><span>効果音</span><button class="switch" id="set-sound" aria-pressed="true">オン</button></div>
     <div class="set-row"><span>音楽</span><button class="switch" id="set-bgm" aria-pressed="true">オン</button></div>
+    <label class="set-row vol-row" for="vol-bgm"><span>音楽の 大きさ</span><input id="vol-bgm" type="range" min="0" max="100" step="10" value="100"></label>
+    <label class="set-row vol-row" for="vol-sfx"><span>効果音の 大きさ</span><input id="vol-sfx" type="range" min="0" max="100" step="10" value="100"></label>
     <div class="set-row"><span>動きを へらす</span>
       <div class="seg" role="group" aria-label="動きを へらす">
         <button class="switch" data-motion="auto">自動</button><button class="switch" data-motion="reduce">へらす</button><button class="switch" data-motion="full">ふつう</button>
@@ -151,7 +153,8 @@
 <script src="js/stages.js"></script>
 <script src="js/daily.js"></script>
 <script src="js/art.js"></script>
-<script src="js/kyu-music.js"></script>
+<script src="js/kyu-fm.js"></script>
+<script src="js/fm-songs.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/app.js"></script>
 <script src="https://kenji111w-tech.github.io/kit/kyuppo-brand.js" defer></script>

@@ -599,7 +599,17 @@
     $('set-bgm').setAttribute('aria-pressed', String(!!s.bgm)); $('set-bgm').textContent = s.bgm ? 'オン' : 'オフ';
     Array.prototype.forEach.call(document.querySelectorAll('[data-motion]'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.motion === (s.motion || 'auto'))); });
   }
-  function applySound() { SND.setMuted(!store.set.sound); SND.setBgm(!!store.set.bgm); }
+  function volOf(k) { var v = +store.set[k]; return store.set[k] != null && isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 100; }
+  function applySound() {   // 効果音 OFF＝ぜんぶ 消す／音楽 OFF＝曲だけ。大きさ（0〜100）は 別々に 保存
+    SND.setMuted(!store.set.sound); SND.setBgm(!!store.set.bgm);
+    SND.setBgmVolume(volOf('bgmVol') / 100); SND.setVolume(volOf('sfxVol') / 100);
+    $('vol-bgm').value = volOf('bgmVol'); $('vol-sfx').value = volOf('sfxVol');
+  }
+  ['bgm', 'sfx'].forEach(function (k) {
+    var el = $('vol-' + k);
+    el.addEventListener('input', function () { store.set[k + 'Vol'] = +el.value; applySound(); });
+    el.addEventListener('change', function () { save(); if (k === 'sfx') SND.tap(); });
+  });
   $('set-sound').addEventListener('click', function () { store.set.sound = !store.set.sound; save(); applySound(); renderSettings(); SND.tap(); });
   $('set-bgm').addEventListener('click', function () { store.set.bgm = !store.set.bgm; save(); applySound(); renderSettings(); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-motion]'), function (b) {
