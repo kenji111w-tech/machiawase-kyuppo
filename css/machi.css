@@ -131,3 +131,19 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 /* 音楽・効果音の 大きさ（FM 音源の BGM と いっしょに 追加） */
 .vol-row > span { flex: 0 0 auto; white-space: nowrap; }
 .vol-row > input { flex: 1 1 auto; min-width: 0; max-width: 220px; min-height: 40px; accent-color: var(--accent); }
+/* もどる・あそびかた（チュートリアル）・はじめての しくみ */
+.iconbtn.back { min-height: 44px; padding: 6px 12px; font-size: 16px; }
+.sub-actions .btn { padding: 8px 6px; }
+.btn.tut-only, .play.tut #btn-reset2, .play.tut .p-lead { display: none; }
+.play.tut .btn.tut-only:not([hidden]) { display: inline-flex; }
+.coach { margin: 6px 10px 0; background: #fff; border: 2.5px solid var(--ink); border-radius: 16px; padding: 6px 12px 8px; position: relative; box-shadow: 0 4px 0 rgba(58, 38, 48, .15); }
+.coach p { font-size: 17px; font-weight: 900; line-height: 1.45; text-align: center; }
+.coach p span { display: block; }
+.coach p span + span { font-size: 15px; color: var(--ink-2); }
+.coach-step { position: absolute; right: 10px; top: -11px; background: var(--accent); border: 2px solid var(--ink); border-radius: 99px; font-size: 12px; font-weight: 900; padding: 0 8px; line-height: 18px; }
+.tut-hand { position: absolute; left: 0; top: 0; width: 44px; height: 52px; pointer-events: none; z-index: 4; filter: drop-shadow(0 3px 0 rgba(58, 38, 48, .25)); }
+@keyframes mk-hl { from { box-shadow: 0 0 0 3px #FF6F91, 0 0 0 7px rgba(255, 111, 145, .25); } to { box-shadow: 0 0 0 4px #FF6F91, 0 0 0 12px rgba(255, 111, 145, .35); } }
+.play[data-tut="c"] #abar, .play[data-tut="e"] #btn-run { animation: mk-hl .8s ease-in-out infinite alternate; box-shadow: 0 0 0 4px #FF6F91, 0 0 0 9px rgba(255, 111, 145, .3); }
+.play[data-tut="e"] #abar.glow { animation: none; }
+.learn-tip { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); background: #FFF3B0; border: 2px solid var(--ink); border-radius: 99px; padding: 3px 14px; font-size: 14.5px; font-weight: 900; white-space: nowrap; pointer-events: none; z-index: 3; box-shadow: 0 3px 0 rgba(58, 38, 48, .18); }
+#set-tutorial { width: 100%; margin: 6px 0 2px; min-height: 48px; font-weight: 800; }

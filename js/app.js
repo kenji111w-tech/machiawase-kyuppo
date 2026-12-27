@@ -28,6 +28,8 @@
   function show(name) {
     curScr = name;
     screens.forEach(function (n) { $('scr-' + n).hidden = n !== name; });
+    if (name !== 'play') { $('tut-hand').hidden = true; $('learn-tip').hidden = true; }
+    syncHistory();
     window.scrollTo(0, 0);
     if (name === 'title') renderTitle();
     if (name === 'stages') renderStages();
@@ -83,7 +85,8 @@
   }
   $('st-grid').addEventListener('click', function (e) {
     var b = e.target.closest('.st'); if (!b || b.disabled) return;
-    SND.tap(); startStage(+b.dataset.i);
+    SND.tap(); backTo = 'stages';
+    if (needTutorial()) startTutorial('stages', { kind: 'stage', i: +b.dataset.i }); else startStage(+b.dataset.i);
   });
 
   /* ---------- 遊ぶ ---------- */
@@ -111,9 +114,15 @@
       paths: S.agents.map(function (a) { return { path: [a.start], waits: {} }; }),
       tls: null, sel: -1, redraws: 0, phase: 'edit', run: null, msg: '', drag: null, lastMatch: false, fx: [] };
     $('p-name').textContent = o.title;
-    $('p-sub').textContent = S.agents.length + '人・目標 ' + o.def.target + '拍で ★3';
+    $('p-sub').textContent = o.mode === 'tut' ? 'れんしゅう' : S.agents.length + '人・目標 ' + o.def.target + '拍で ★3';
     $('p-lead').textContent = o.lead || '';
-    $('btn-run').disabled = false;
+    $('btn-run').disabled = false; $('btn-run').hidden = false;
+    var play = $('scr-play');
+    play.classList.toggle('tut', o.mode === 'tut'); play.removeAttribute('data-tut');
+    $('coach').hidden = o.mode !== 'tut'; $('tut-hand').hidden = true;
+    // はじめて 出る しくみ：まだ クリアして いない 面で 1行（盤に さわると 消える）
+    var lt = $('learn-tip'), learn = o.mode === 'stage' && o.def.learn && !(store.stages[o.def.id] || {}).stars ? o.def.learn : '';
+    lt.textContent = learn; lt.hidden = !learn;
     setMsg('');
     recompute();
     show('play');
@@ -179,9 +188,12 @@
     e.preventDefault();
     var c = cellAt(e); if (c < 0) return;
     if (cur.phase === 'stopped') { cur.phase = 'edit'; cur.run = null; recompute(); }
+    $('learn-tip').hidden = true;
     var S = cur.S, a = -1, mode = '';
+    if (cur.tut && cur.tut.allow < 0) return;   // あそびかた：見る だけの 手順
     for (var i = 0; i < S.agents.length; i++) if (S.agents[i].start === c) { a = i; mode = 'new'; }
     if (a < 0) for (i = 0; i < cur.paths.length; i++) { var p = cur.paths[i].path; if (p.length > 1 && p[p.length - 1] === c && cur.arr[i] < 0) { a = i; mode = 'cont'; } }
+    if (cur.tut) { if (a !== cur.tut.allow) { a = -1; mode = ''; } else { cur.tut.demo = false; $('tut-hand').hidden = true; } }
     try { cv.setPointerCapture(e.pointerId); } catch (er) {}
     var d = cur.drag = { id: e.pointerId, a: a, mode: mode, start: c, moved: false, type: e.pointerType, x: e.clientX, y: e.clientY, bench: S.bench[c] ? c : -1, changed: false };
     if (d.bench >= 0 && e.pointerType !== 'mouse') {
@@ -214,6 +226,7 @@
       if (d.type === 'mouse') benchWait(d.bench);
       else toast('ベンチは 長押しで 1拍ずつ まてる');
     }
+    if (cur.tut) tutCheck();
   }
   cv.addEventListener('pointerup', endDrag);
   cv.addEventListener('pointercancel', endDrag);
@@ -284,6 +297,11 @@
   /* ---- ボタン・キー ---- */
   function resetAll() {
     if (!cur || cur.phase === 'run' || cur.phase === 'clear') return;
+    if (cur.tut) {   // あそびかた：いま 描く子 だけ 消す
+      var ta = cur.tut.allow; if (ta < 0) return;
+      cur.paths[ta] = { path: [cur.S.agents[ta].start], waits: {} };
+      cur.phase = 'edit'; cur.run = null; SND.undo(); recompute(); return;
+    }
     if (cur.paths.some(function (p) { return p.path.length > 1; })) cur.redraws++;
     cur.paths = cur.S.agents.map(function (a) { return { path: [a.start], waits: {} }; });
     cur.phase = 'edit'; cur.run = null;
@@ -292,11 +310,11 @@
   $('btn-reset').addEventListener('click', resetAll);
   $('btn-reset2').addEventListener('click', resetAll);
   $('btn-run').addEventListener('click', startRun);
-  $('btn-quit').addEventListener('click', function () { SND.tap(); cur = null; show(curModeBack()); });
+  $('btn-quit').addEventListener('click', function () { SND.tap(); goBack(); });
   var backTo = 'title';
-  function curModeBack() { return backTo; }
   document.addEventListener('keydown', function (e) {
     if (curScr !== 'play' || !cur) return;
+    if (cur.tut && cur.tut.step !== 'e') return;
     if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); startRun(); }
     else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); resetAll(); }
   });
@@ -304,6 +322,7 @@
   /* ---- 試し走り ---- */
   function startRun() {
     if (!cur || cur.phase === 'run' || cur.phase === 'clear') return;
+    if (cur.tut && cur.tut.step !== 'e') return;
     if (cur.phase === 'stopped') { cur.phase = 'edit'; recompute(); }
     if (!cur.arr.every(function (x) { return x >= 0; })) { setMsg('まだ ゴールまで 道が とどいていない子が いるよ', 'bad'); SND.miss(); return; }
     var cols = E.collisions(cur.S, cur.tls, { full: true }), end = Math.max.apply(null, cur.arr);
@@ -333,7 +352,7 @@
         SND.high5();
         if (!reduced()) burst(cur.S.goalCells[0] % cur.S.W, (cur.S.goalCells[0] / cur.S.W) | 0, '#FF8AA0');
         R.cheerAt = now;
-        setTimeout(function () { if (cur && cur.run === R) finishClear(); }, reduced() ? 500 : 1300);
+        setTimeout(function () { if (cur && cur.run === R) { if (cur.tut) tutStep('f'); else finishClear(); } }, reduced() ? 500 : 1300);
       } else {
         cur.phase = 'stopped';
         SND.miss();
@@ -390,9 +409,16 @@
       g.beginPath();
       P.path.forEach(function (cc, i) { var x = cx(cc % S.W) + off, y = cx((cc / S.W) | 0) + off; i ? g.lineTo(x, y) : g.moveTo(x, y); });
       g.stroke(); g.restore();
+      var hl = cur.tut && cur.tut.step === 'b' && a === 0;
       E.ticks(S, tl).forEach(function (tk) {
         if (tk.wait) return;
         var x = cx(tk.x) + off, y = cx(tk.y) + off, big = tk.t === tl.arrive;
+        if (hl) {   // あそびかた：点＝拍 を 光らせて 番号
+          var pr = s * (0.2 + (reduced() ? 0 : 0.04 * Math.sin(T * 5)));
+          A.E(g, x, y, pr, pr, 'rgba(255,210,63,.55)', '#E0A900', 2);
+          g.fillStyle = '#3A2630'; g.font = '900 ' + Math.round(s * 0.22) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(String(tk.t), x, y - s * 0.3);
+        }
         A.E(g, x, y, s * (big ? 0.1 : 0.065), s * (big ? 0.1 : 0.065), '#fff', col, Math.max(1.5, s * 0.035));
       });
       // ベンチで まつ 拍
@@ -511,6 +537,7 @@
     if (!r.why[2]) miss.push('★ ' + r.target + '拍で まちあわせ できる（今回 ' + r.T + '拍）');
     $('c-miss').innerHTML = miss.map(function (m) { return '<li>' + m + '</li>'; }).join('');
     $('btn-next').textContent = cur.mode === 'daily' ? 'アルバムへ' : (cur.idx < ST.length - 1 ? '次の ステージへ' : 'ステージ一覧へ');
+    $('btn-cl-back').setAttribute('aria-label', cur.mode === 'daily' ? 'タイトルへ もどる' : 'ステージ一覧へ もどる');
     $('c-note').textContent = cur.mode === 'daily' ? '写真を アルバムに はったよ。明日は 同じ庭に きのうの 道が うすく 出るよ。' : '';
     SND.clear();
     for (var i = 0; i < r.stars; i++) setTimeout(SND.star.bind(null, i), 500 + i * 160);
@@ -622,12 +649,135 @@
   });
 
   /* ---------- 画面の つなぎ ---------- */
-  $('btn-daily').addEventListener('click', function () { SND.tap(); backTo = 'title'; startDaily(); });
+  $('btn-daily').addEventListener('click', function () { SND.tap(); backTo = 'title'; if (needTutorial()) startTutorial('title', { kind: 'daily' }); else startDaily(); });
   $('btn-stages').addEventListener('click', function () { SND.tap(); backTo = 'stages'; show('stages'); });
   $('btn-album').addEventListener('click', function () { SND.tap(); calMonth = null; show('album'); });
   $('btn-settings').addEventListener('click', function () { SND.tap(); show('settings'); });
-  ['btn-st-back', 'btn-al-back', 'btn-se-back'].forEach(function (id) { $(id).addEventListener('click', function () { SND.tap(); show('title'); }); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('ph-modal').hidden) $('ph-modal').hidden = true; });
+  ['btn-st-back', 'btn-al-back', 'btn-se-back', 'btn-cl-back'].forEach(function (id) { $(id).addEventListener('click', function () { SND.tap(); goBack(); }); });
+  $('btn-cl-title').addEventListener('click', function () { SND.tap(); cur = null; show('title'); });
+  $('btn-howto').addEventListener('click', function () { SND.tap(); startTutorial('title', null); });
+  $('set-tutorial').addEventListener('click', function () { SND.tap(); startTutorial('settings', null); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (curScr !== 'title' || !$('ph-modal').hidden) { e.preventDefault(); goBack(); } } });
+
+  /* ---------- もどる（画面の ボタン・Android の 戻る・ブラウザの 戻る は ぜんぶ ここ） ---------- */
+  // どこからでも 1つ前へ。タイトル より 前は ない（タイトルで 戻る＝ページを 出る）
+  function goBack() {
+    if (!$('ph-modal').hidden) { $('ph-modal').hidden = true; return true; }
+    if (curScr === 'play') {
+      if (cur && cur.tut) { tutLeave(); return true; }
+      var m = cur ? cur.mode : 'daily'; cur = null;
+      show(m === 'stage' ? 'stages' : 'title'); return true;
+    }
+    if (curScr === 'clear') { var lm = lastPhoto ? lastPhoto.mode : 'daily'; cur = null; show(lm === 'stage' ? 'stages' : 'title'); return true; }
+    if (curScr !== 'title') { show('title'); return true; }
+    return false;
+  }
+  // 履歴：タイトル 以外に いる 間は「番人」の 履歴を 1つ 積む。戻る が 押されたら goBack() して 積みなおす
+  var guarded = false, skipPop = 0;
+  function syncHistory() {
+    if (!window.history || !history.pushState) return;
+    var need = curScr !== 'title' || !$('ph-modal').hidden;
+    try {
+      if (need && !guarded) { history.pushState({ mk: 1 }, ''); guarded = true; }
+      else if (!need && guarded) { guarded = false; skipPop++; history.back(); }
+    } catch (e) {}
+  }
+  window.addEventListener('popstate', function () {
+    if (skipPop > 0) { skipPop--; return; }
+    guarded = false;
+    if (curScr !== 'title' || !$('ph-modal').hidden) { SND.tap(); goBack(); }
+    syncHistory();
+  });
+
+  /* ---------- あそびかた（さわって おぼえる チュートリアル） ---------- */
+  // 小さな 庭：1 は 5拍、2 は まっすぐだと 3拍 → 遠回りで 5拍に そろえる
+  var TUT = { id: 'tut', name: 'あそびかた', target: 5, map: ['1...', '.#..', '2..G', '....'] };
+  var TUT_A = [0, 1, 2, 3, 7, 11], TUT_B = [8, 9, 10, 11], TUT_D = [8, 12, 13, 14, 15, 11];
+  var TUT_ORDER = ['a', 'b', 'c', 'd', 'e', 'f'];
+  function needTutorial() {
+    return !store.tut && !Object.keys(store.stages).length && !Object.keys(store.daily).length;
+  }
+  function startTutorial(origin, pending) {
+    begin({ mode: 'tut', def: TUT, title: 'あそびかた', lead: '' });
+    cur.tut = { origin: origin || 'title', pending: pending || null, step: '', allow: -1, demo: false, t0: 0 };
+    tutStep('a');
+  }
+  function tutCaption(st) {
+    var arr = cur.arr, A0 = arr[0], A1 = arr[1];
+    switch (st) {
+      case 'a': return ['キュッポから 📷まで', '指で なぞって 道を 描こう'];
+      case 'b': return ['道の 点 1つ ＝ 1拍', '2人目は「あと◯拍」で 合わせるよ'];
+      case 'c': return ['到着バー：' + A1 + '拍 と ' + A0 + '拍 で ずれてる', '早く 着いた 2の子は たいくつ…'];
+      case 'd': return ['2の子を 遠回り させて', '1の子と 同じ ' + A0 + '拍に しよう'];
+      case 'e': return ['そろった！ バーが 光ったね', '▶ スタートで 歩かせよう'];
+      case 'f': return ['いっしょに 着いて ハイタッチ！', 'ぶつからないように 気をつけてね'];
+    }
+    return ['', ''];
+  }
+  function tutStep(st) {
+    if (!cur || !cur.tut) return;
+    var T = cur.tut; T.step = st; T.t0 = performance.now(); T.demo = false;
+    T.allow = st === 'a' ? 0 : st === 'd' ? 1 : -1;
+    cur.ghost = null;
+    if (st === 'a') { cur.ghost = [{ path: TUT_A }]; T.demo = TUT_A; }
+    if (st === 'c' && cur.paths[1].path.length < 2) { cur.paths[1] = { path: TUT_B.slice(), waits: {} }; recompute(); }
+    if (st === 'd' && cur.arr[0] === 5) { cur.ghost = [null, { path: TUT_D }]; T.demo = TUT_D; }
+    var lines = tutCaption(st);
+    $('coach-txt').innerHTML = lines.map(function (l) { return '<span>' + l + '</span>'; }).join('');
+    $('coach-step').textContent = (TUT_ORDER.indexOf(st) + 1) + ' / ' + TUT_ORDER.length;
+    $('scr-play').setAttribute('data-tut', st);
+    var nx = $('btn-tut-next');
+    nx.hidden = !(st === 'b' || st === 'c' || st === 'f');
+    nx.textContent = st === 'f' ? (T.pending ? 'あそぶ！' : 'おわる') : 'つぎへ';
+    $('btn-tut-skip').hidden = st === 'f';
+    $('btn-run').hidden = st !== 'e'; $('btn-run').disabled = st !== 'e';
+    $('tut-hand').hidden = !T.demo;
+    var tip = $('beat-tip');
+    if (st === 'b') {   // 道の 先に 吹き出し（描いているときと 同じ 形）
+      requestAnimationFrame(function () {
+        if (!cur || !cur.tut || cur.tut.step !== 'b') return;
+        var p = cur.paths[0].path, q = cellPoint(p[p.length - 1]), r = $('board-wrap').getBoundingClientRect();
+        tip.textContent = cur.arr[0] + '拍で とうちゃく'; tip.className = 'beat-tip';
+        tip.style.left = (q.x - r.left) + 'px'; tip.style.top = (q.y - r.top - 52) + 'px'; tip.hidden = false;
+      });
+    } else tip.hidden = true;
+    if (st === 'f') { store.tut = 'done'; save(); }
+  }
+  // 描き おわった ときに 次の 手順へ
+  function tutCheck() {
+    var T = cur.tut;
+    if (T.step === 'a' && cur.arr[0] >= 0) setTimeout(function () { if (cur && cur.tut === T && T.step === 'a') tutStep('b'); }, 250);
+    if (T.step === 'd' && cur.match && !cur.cols.length) setTimeout(function () { if (cur && cur.tut === T && T.step === 'd' && cur.match && !cur.cols.length) tutStep('e'); }, 450);
+  }
+  function tutEnd(how) {
+    var T = cur && cur.tut; if (!T) return;
+    if (store.tut !== 'done') { store.tut = how; save(); }
+    $('beat-tip').hidden = true; $('btn-run').hidden = false;
+    var p = how === 'leave' ? null : T.pending; cur = null;
+    if (p && p.kind === 'stage') { backTo = 'stages'; startStage(p.i); }
+    else if (p && p.kind === 'daily') { backTo = 'title'; startDaily(); }
+    else show(how === 'leave' && T.pending && T.pending.kind === 'stage' ? 'stages' : T.origin);
+  }
+  function tutLeave() { tutEnd('leave'); }
+  $('btn-tut-skip').addEventListener('click', function () { SND.tap(); tutEnd('skip'); });
+  $('btn-tut-next').addEventListener('click', function () {
+    if (!cur || !cur.tut) return;
+    SND.tap();
+    var st = cur.tut.step;
+    if (st === 'b') tutStep('c'); else if (st === 'c') tutStep('d'); else if (st === 'f') tutEnd('done');
+  });
+  // お手本の 指：道に そって なぞる（動きを へらす：はじめの ますで 止まった まま）
+  function cellPoint(c) { var r = cv.getBoundingClientRect(); return { x: r.left + ((c % cur.S.W) + 0.5) * geo.s, y: r.top + geo.oy + (((c / cur.S.W) | 0) + 0.5) * geo.s }; }
+  function tickHand(now) {
+    var T = cur.tut, h = $('tut-hand');
+    if (!T.demo) { h.hidden = true; return; }
+    var path = T.demo, per = 0.38, hold = 0.9, n = path.length - 1, f = 0;
+    if (!reduced()) { var t = ((now - T.t0) / 1000) % (n * per + hold * 2); f = Math.max(0, Math.min(n, (t - hold * 0.5) / per)); }
+    var i = Math.min(n - 1, Math.floor(f)), u = f - i, p0 = cellPoint(path[i]), p1 = cellPoint(path[i + 1]), r = $('board-wrap').getBoundingClientRect();
+    var x = p0.x + (p1.x - p0.x) * u - r.left, y = p0.y + (p1.y - p0.y) * u - r.top;
+    h.style.transform = 'translate(' + (x - 15) + 'px,' + (y - 4) + 'px)';
+    h.hidden = false;
+  }
 
   /* ---------- まわす ---------- */
   function frame(now) {
@@ -635,12 +785,13 @@
     if (curScr === 'play' && cur) {
       if (cur.phase === 'run') tickRun(now);
       draw(now);
+      if (cur && cur.tut) tickHand(now);
     }
     requestAnimationFrame(frame);
   }
   applyMotion(); applySound();
-  if (window.KyuppoBrand) window.KyuppoBrand.onTutorial = function () { startStage(0); };
-  else window.KyuppoBrand = { onTutorial: function () { startStage(0); } };
+  if (window.KyuppoBrand) window.KyuppoBrand.onTutorial = function () { startTutorial('title', null); };
+  else window.KyuppoBrand = { onTutorial: function () { startTutorial('title', null); } };
   show('title');
   requestAnimationFrame(frame);
 
@@ -649,6 +800,8 @@
     key: KEY, store: function () { return store; }, cur: function () { return cur; },
     cellPoint: function (c) { var r = cv.getBoundingClientRect(); return { x: r.left + ((c % cur.S.W) + 0.5) * geo.s, y: r.top + geo.oy + (((c / cur.S.W) | 0) + 0.5) * geo.s }; },
     startStage: startStage, startDaily: startDaily, shareText: shareText, reduced: reduced, geo: function () { return geo; },
+    startTutorial: startTutorial, goBack: goBack, screen: function () { return curScr; },
+    face: function (a) { return face(a, 0, performance.now()); },
     setBeat: function (sec) { BEAT = sec; }
   };
 })();

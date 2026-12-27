@@ -34,11 +34,19 @@
 - 火曜から：きのうの 自分の 道が うすく 出る（遊んで いなければ きのうの 見本＝ソルバーの 答え）。なくても 解ける。
 - **`tests/daily_golden.json`**（35日ぶん）と `node tools/verify.js` が くらべる。生成を 変えると 過去の 問題が かわる → 公開後は 生成を さわらない（さわるなら 日付で 切りかえる）。
 
+## もどる・あそびかた
+- どの 画面にも「‹ もどる」（ゲーム→ステージえらび／タイトル、クリア→同じ、ほか→タイトル）。クリア画面に「タイトルへ」も。
+  Android・ブラウザの 戻る：タイトル 以外に いる 間 履歴に 番人を 1つ 積み、popstate で `goBack()`（ページを 出ない）。Esc も 同じ。
+- あそびかた（`startTutorial`）：小さな 庭 4×4 で 6手順（a 指の お手本→自分で 描く／b 点＝拍・吹き出し／c 到着バー・早い子は たいくつ顔／d 遠回りで そろえる→バーが 光る／e ▶ スタート→ハイタッチ／f おわり）。
+  はじめて ステージか 今日の1問を ひらく 前に 1回だけ 自動（記録が ある人には 出さない）。タイトル「あそびかた」・設定から もう一度。スキップ可。動きを へらす＝指は 止まった 絵。
+  記録：`machiawase.v1` の `tut`（'done'／'skip'／'leave'）。
+- はじめての しくみ（3・4・6・7・9面の `learn`）：まだ クリアして いない 面で 盤の 上に 1行。盤に さわると 消える。
+
 ## 検証・テスト
 - `node tools/verify.js`：10面が 解ける・目標の拍が 合う・しくみ（ベンチ・ぬかるみ・橋・すべり台）が 要る・今日の1問 400日が 解けて 答えが 決まりに 合う・golden。
-- `python3 tests/test_machi.py [--no-shots] [--only draw,collide,clear,gimmick,stages,daily,settings,layout,title]`
+- `python3 tests/test_machi.py [--no-shots] [--only draw,collide,clear,gimmick,stages,daily,nav,tutorial,learn,settings,layout,title]`
   自分で サーバーを 立てる。キットは 手元の `kenji111w-tech.github.io/kit` を 読み、テストの 中だけ 許可リストに `machiawase.` を 足す。
-- 記録の キー：`machiawase.v1` だけ（`{v, stages:{id:{stars,best,wait0,short}}, daily:{日付:{num,T,target,stars,wait0,short,face,agents,paths}}, set:{sound,bgm,motion,bgmVol,sfxVol}}`）。
+- 記録の キー：`machiawase.v1` だけ（`{v, stages:{id:{stars,best,wait0,short}}, daily:{日付:{num,T,target,stars,wait0,short,face,agents,paths}}, set:{sound,bgm,motion,bgmVol,sfxVol}, tut}`）。
 
 ## のこり・つぎ（v1 では やらない）
 広告・課金・サブスク／10面より 後の しくみ（一方通行・時間で ひらく門・ワープ・おつかい・日かげ）／ほかの人の 道・友だちの 写真／月の テーマ。

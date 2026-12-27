@@ -59,12 +59,14 @@ def kit_route(route):
         route.abort()
 
 
-def page(b, base, w=390, h=844, storage=None, init=None, reduced=False, iso=None, kit=True):
+def page(b, base, w=390, h=844, storage=None, init=None, reduced=False, iso=None, kit=True, tut=True):
     ctx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=1, has_touch=True, locale="ja-JP", timezone_id="Asia/Tokyo",
                         accept_downloads=True, reduced_motion="reduce" if reduced else "no-preference")
     ctx.route(kyuppo_kit_pw.PATTERN, kit_route if kit else (lambda r: r.abort()))
     if storage is not None:
         ctx.add_init_script("try{ if(!sessionStorage.getItem('__s')){ localStorage.setItem(%s,%s); sessionStorage.setItem('__s','1'); } }catch(e){}" % (json.dumps(KEY), json.dumps(json.dumps(storage))))
+    if tut:   # ふだんの テストは あそびかたを 見た あと（はじめての 起動の テストは tut=False）
+        ctx.add_init_script("try{ if(!localStorage.getItem(%s)) localStorage.setItem(%s,%s); }catch(e){}" % (json.dumps(KEY), json.dumps(KEY), json.dumps(json.dumps({"v": 1, "stages": {}, "daily": {}, "set": {"sound": True, "bgm": True, "motion": "auto"}, "tut": "done"}))))
     if iso: ctx.add_init_script(clock(iso))
     if init: ctx.add_init_script(init)
     pg = ctx.new_page()
@@ -420,6 +422,190 @@ def run_tests(b, base):
         draw_solution(pg, solution(pg)); pg.click("#btn-run")
         ok(wait_clear(pg), "キットが 読めなくても 遊べる")
         pg.evaluate("document.getElementById('btn-again').click()"); pg.evaluate("MACHI.cur() && 0")
+        ctx.close()
+
+    # ---------- もどる：どの 画面からも タイトルへ 帰れる（ボタン・ブラウザ／Android の 戻る） ----------
+    if want("nav"):
+        def scr(pg): return pg.evaluate("MACHI.screen()")
+        def clear_now(pg):
+            draw_solution(pg, solution(pg)); pg.click("#btn-run"); return wait_clear(pg)
+        def back(pg):
+            pg.evaluate("history.back()"); pg.wait_for_timeout(200)
+        ctx, pg = page(b, base, iso="2026-12-29T09:30:00+09:00")
+        url0 = pg.url
+        walk = []
+        for btn, sc, bk in (("#btn-stages", "stages", "#btn-st-back"), ("#btn-album", "album", "#btn-al-back"), ("#btn-settings", "settings", "#btn-se-back")):
+            pg.click(btn); a = scr(pg); pg.click(bk); walk.append((sc, a == sc and scr(pg) == "title"))
+        ok(all(x[1] for x in walk), "もどる：ステージえらび・アルバム・設定 → タイトル", walk)
+        pg.click("#btn-daily"); pg.wait_for_timeout(100)
+        ok(scr(pg) == "play" and pg.is_visible("#btn-quit") and "もどる" in pg.text_content("#btn-quit"), "今日の1問：ゲーム中に「もどる」ボタン")
+        pg.click("#btn-quit"); ok(scr(pg) == "title", "今日の1問：もどる → タイトル")
+        pg.click("#btn-daily"); pg.wait_for_timeout(100)
+        ok(clear_now(pg), "今日の1問を クリア（もどるの テスト）")
+        ok(pg.is_visible("#btn-cl-back") and pg.is_visible("#btn-cl-title"), "クリア画面に「もどる」「タイトルへ」")
+        pg.click("#btn-cl-back"); ok(scr(pg) == "title", "今日の1問の クリア画面：もどる → タイトル")
+        pg.click("#btn-daily"); pg.wait_for_timeout(100)
+        ok(scr(pg) == "play" and pg.is_visible("#btn-quit"), "クリアずみの 今日の1問を ひらいても もどる が ある")
+        pg.click("#btn-quit"); ok(scr(pg) == "title", "クリアずみの 今日の1問：もどる → タイトル")
+        pg.click("#btn-daily"); pg.wait_for_timeout(100); clear_now(pg)
+        pg.click("#btn-cl-title"); ok(scr(pg) == "title", "クリア画面：タイトルへ")
+        pg.click("#btn-daily"); pg.wait_for_timeout(100); clear_now(pg)
+        pg.click("#btn-next"); ok(scr(pg) == "album", "クリア → アルバム")
+        pg.click("#btn-al-back"); ok(scr(pg) == "title", "アルバム → タイトル")
+        # ステージ
+        pg.click("#btn-stages"); pg.click(".st >> nth=0"); pg.wait_for_timeout(100)
+        ok(scr(pg) == "play", "ステージ 1 を ひらく")
+        pg.click("#btn-quit"); ok(scr(pg) == "stages", "ステージ：もどる → ステージえらび")
+        pg.click(".st >> nth=0"); pg.wait_for_timeout(100); clear_now(pg)
+        pg.click("#btn-cl-back"); ok(scr(pg) == "stages", "ステージの クリア画面：もどる → ステージえらび")
+        pg.click("#btn-st-back"); ok(scr(pg) == "title", "ステージえらび → タイトル")
+        # ブラウザ／Android の 戻る（popstate）
+        pg.click("#btn-stages"); back(pg)
+        ok(scr(pg) == "title" and pg.url == url0, "戻る：ステージえらび → タイトル（ページを 出ない）", (scr(pg), pg.url))
+        pg.click("#btn-stages"); pg.click(".st >> nth=1"); pg.wait_for_timeout(100)
+        back(pg); a = scr(pg); back(pg)
+        ok(a == "stages" and scr(pg) == "title" and pg.url == url0, "戻る：ゲーム → ステージえらび → タイトル", a)
+        pg.click("#btn-stages"); pg.click(".st >> nth=0"); pg.wait_for_timeout(100); clear_now(pg)
+        back(pg); a = scr(pg); back(pg)
+        ok(a == "stages" and scr(pg) == "title", "戻る：クリア画面 → ステージえらび → タイトル", a)
+        pg.click("#btn-daily"); pg.wait_for_timeout(100); back(pg)
+        ok(scr(pg) == "title", "戻る：今日の1問 → タイトル")
+        pg.click("#btn-album"); pg.click('.day.has-photo >> nth=0'); pg.wait_for_timeout(100)
+        back(pg); a = (pg.is_visible("#ph-modal"), scr(pg)); back(pg)
+        ok(a == (False, "album") and scr(pg) == "title", "戻る：写真 → アルバム → タイトル", a)
+        pg.click("#btn-settings"); back(pg); ok(scr(pg) == "title", "戻る：設定 → タイトル")
+        pg.click("#btn-howto"); pg.wait_for_timeout(100); back(pg); ok(scr(pg) == "title", "戻る：あそびかた → タイトル")
+        # 画面の ボタンで タイトルに 帰ったあと、履歴が たまらない（番人は 1つだけ）
+        n0 = pg.evaluate("history.length")
+        for _ in range(3):
+            pg.click("#btn-stages"); pg.click("#btn-st-back"); pg.wait_for_timeout(120)
+        ok(pg.evaluate("history.length") <= n0 + 1, "履歴が ふえつづけない", (n0, pg.evaluate("history.length")))
+        pg.keyboard.press("Escape"); pg.click("#btn-settings"); pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
+        ok(scr(pg) == "title", "Esc キーでも もどる")
+        ctx.close()
+
+    # ---------- あそびかた（はじめての 起動）----------
+    if want("tutorial"):
+        def step(pg): return pg.evaluate("(MACHI.cur()&&MACHI.cur().tut)? MACHI.cur().tut.step : null")
+        def caption_ok(pg): return pg.evaluate("[...document.querySelectorAll('#coach-txt span')].every(s=>s.textContent.length<=25 && s.textContent.length>0)")
+        ctx, pg = page(b, base, tut=False, iso="2026-12-29T09:30:00+09:00")
+        pg.click("#btn-daily"); pg.wait_for_timeout(500)
+        ok(step(pg) == "a" and pg.is_visible("#coach") and pg.is_visible("#btn-tut-skip"), "はじめての 今日の1問の 前に あそびかたが 出る")
+        ok(pg.is_visible("#tut-hand"), "(a) お手本の 指が 出る")
+        h1 = pg.evaluate("document.getElementById('tut-hand').style.transform"); pg.wait_for_timeout(400)
+        h2 = pg.evaluate("document.getElementById('tut-hand').style.transform")
+        ok(h1 != h2, "(a) 指が 道を なぞって 動く", (h1, h2))
+        caps = [caption_ok(pg)]
+        shot(pg, "tut_1_draw_demo.png")
+        mouse_draw(pg, [8, 9])
+        ok(cur(pg, "c.paths[1].path.length") == 1, "(a) いまは 1の子 だけ 描ける")
+        mouse_draw(pg, [0, 1, 2, 3, 7, 11]); pg.wait_for_timeout(450)
+        ok(step(pg) == "b" and not pg.is_visible("#tut-hand"), "(a) 自分で 描けたら 次へ")
+        caps.append(caption_ok(pg))
+        ok(pg.is_visible("#beat-tip") and "拍" in pg.text_content("#beat-tip"), "(b) 点＝拍 と 拍の 吹き出し")
+        shot(pg, "tut_2_beats.png")
+        pg.click("#btn-tut-next"); pg.wait_for_timeout(200)
+        ok(step(pg) == "c" and cur(pg, "c.arr.join(',')") == "5,3", "(c) 2の子の 道（3拍）が 出る", cur(pg, "c.arr"))
+        ok(pg.evaluate("getComputedStyle(document.getElementById('abar')).boxShadow") != "none" and not pg.evaluate("document.getElementById('abar').classList.contains('glow')"), "(c) 到着バーを 目立たせる・まだ 光らない")
+        ok(pg.evaluate("MACHI.face(1)") == "sleepy", "(c) 早く 着く子は たいくつ顔", pg.evaluate("MACHI.face(1)"))
+        caps.append(caption_ok(pg))
+        shot(pg, "tut_3_bar.png")
+        pg.click("#btn-tut-next"); pg.wait_for_timeout(500)
+        ok(step(pg) == "d" and pg.is_visible("#tut-hand") and pg.is_hidden("#btn-tut-next"), "(d) 遠回りの お手本")
+        caps.append(caption_ok(pg))
+        shot(pg, "tut_4_detour.png")
+        mouse_draw(pg, [8, 12, 13, 14, 15, 11]); pg.wait_for_timeout(700)
+        ok(step(pg) == "e" and pg.evaluate("document.getElementById('abar').classList.contains('glow')"), "(d) 拍が そろうと バーが 光る → 次へ")
+        ok(pg.is_visible("#btn-run"), "(e) ▶ スタートが 出る")
+        caps.append(caption_ok(pg))
+        shot(pg, "tut_5_start.png")
+        pg.click("#btn-run")
+        pg.wait_for_function("MACHI.cur() && MACHI.cur().tut && MACHI.cur().tut.step==='f'", timeout=8000)
+        ok(cur(pg, "!!c.run.cheerAt") and pg.evaluate("MACHI.face(0)") in ("happy", "excited"), "(e) いっしょに 着いて ハイタッチ")
+        ok(pg.evaluate("MACHI.store().tut") == "done" and pg.evaluate("JSON.parse(localStorage.getItem('machiawase.v1')).tut") == "done", "おわったことを machiawase.v1 に 保存")
+        caps.append(caption_ok(pg))
+        ok(all(caps) and len(caps) == 6, "せつめいは 1行 25字まで", caps)
+        pg.wait_for_timeout(300)
+        shot(pg, "tut_6_highfive.png")
+        ok("あそぶ" in pg.text_content("#btn-tut-next"), "おわり：あそぶ！")
+        pg.click("#btn-tut-next"); pg.wait_for_timeout(150)
+        ok(cur(pg, "c.mode") == "daily" and pg.is_visible("#btn-run") and pg.is_hidden("#coach"), "あそびかたの あと 今日の1問へ")
+        pg.click("#btn-quit"); pg.click("#btn-daily"); pg.wait_for_timeout(150)
+        ok(cur(pg, "c.mode") == "daily", "2回めからは 出ない")
+        pg.reload(); pg.wait_for_selector("#scr-title:not([hidden])"); pg.click("#btn-daily"); pg.wait_for_timeout(150)
+        ok(cur(pg, "c.mode") == "daily", "開きなおしても 出ない（1回だけ）")
+        pg.click("#btn-quit")
+        # タイトル・設定から もう一度
+        pg.click("#btn-howto"); pg.wait_for_timeout(100)
+        ok(step(pg) == "a", "タイトルの「あそびかた」で もう一度")
+        pg.click("#btn-quit"); ok(pg.evaluate("MACHI.screen()") == "title", "あそびかた：もどる → タイトル")
+        pg.click("#btn-settings"); pg.click("#set-tutorial"); pg.wait_for_timeout(100)
+        ok(step(pg) == "a", "設定から もう一度")
+        pg.click("#btn-tut-skip"); ok(pg.evaluate("MACHI.screen()") == "settings" and pg.evaluate("MACHI.store().tut") == "done", "設定から：スキップ → 設定（おわった 記録は のこる）")
+        ctx.close()
+        # スキップ（ステージから）
+        ctx, pg = page(b, base, tut=False)
+        pg.click("#btn-stages"); pg.click(".st >> nth=0"); pg.wait_for_timeout(100)
+        ok(step(pg) == "a", "はじめての ステージ1 の 前にも 出る")
+        pg.click("#btn-tut-skip"); pg.wait_for_timeout(100)
+        ok(cur(pg, "c.mode") == "stage" and cur(pg, "c.idx") == 0 and pg.evaluate("MACHI.store().tut") == "skip", "スキップ → ステージ1（記録は skip）")
+        pg.click("#btn-quit"); pg.click(".st >> nth=0"); pg.wait_for_timeout(100)
+        ok(cur(pg, "c.mode") == "stage", "スキップの あとは 出ない")
+        ctx.close()
+        # 前から 遊んでいる人（記録あり）には 出さない・記録は こわさない
+        st = {"v": 1, "stages": {"s01": {"stars": 3, "best": 6, "wait0": True, "short": True}}, "daily": {}, "set": {"sound": True, "bgm": True, "motion": "auto", "bgmVol": 40}}
+        ctx, pg = page(b, base, tut=False, storage=st)
+        pg.click("#btn-daily"); pg.wait_for_timeout(100)
+        ok(cur(pg, "c.mode") == "daily", "記録の ある人には 自動で 出ない")
+        pg.click("#btn-quit"); pg.click("#btn-howto"); pg.wait_for_timeout(100); pg.click("#btn-tut-skip")
+        sv = pg.evaluate("JSON.parse(localStorage.getItem('machiawase.v1'))")
+        ok(sv["stages"]["s01"]["stars"] == 3 and sv["set"]["bgmVol"] == 40 and sv["v"] == 1, "あそびかたの 記録で 前の 記録は こわれない")
+        ctx.close()
+        # 動きを へらす：指は 止まった まま（手順は 同じ）
+        ctx, pg = page(b, base, tut=False, reduced=True)
+        pg.click("#btn-howto"); pg.wait_for_timeout(200)
+        h1 = pg.evaluate("document.getElementById('tut-hand').style.transform"); pg.wait_for_timeout(500)
+        h2 = pg.evaluate("document.getElementById('tut-hand').style.transform")
+        ok(pg.is_visible("#tut-hand") and h1 == h2 and h1 != "", "動きを へらす：お手本の 指は 動かない（止まった 絵）", (h1, h2))
+        mouse_draw(pg, [0, 1, 2, 3, 7, 11]); pg.wait_for_timeout(400); pg.click("#btn-tut-next"); pg.click("#btn-tut-next"); pg.wait_for_timeout(100)
+        mouse_draw(pg, [8, 12, 13, 14, 15, 11]); pg.wait_for_timeout(600); pg.click("#btn-run")
+        try:
+            pg.wait_for_function("MACHI.cur().tut.step==='f'", timeout=8000); fin = True
+        except Exception: fin = False
+        ok(fin, "動きを へらしても 最後まで できる")
+        ctx.close()
+        # 360×740
+        ctx, pg = page(b, base, w=360, h=740, tut=False)
+        bad = []
+        pg.click("#btn-howto"); pg.wait_for_timeout(150)
+        for stp in ("a", "c", "e"):
+            pg.evaluate("s=>{const c=MACHI.cur(); if(s==='c'){c.paths[0]={path:[0,1,2,3,7,11],waits:{}};} }", stp)
+            if stp == "c": pg.click("#btn-quit"); pg.click("#btn-howto"); pg.wait_for_timeout(100); mouse_draw(pg, [0, 1, 2, 3, 7, 11]); pg.wait_for_timeout(400); pg.click("#btn-tut-next"); pg.wait_for_timeout(100)
+            if stp == "e": pg.click("#btn-tut-next"); pg.wait_for_timeout(100); mouse_draw(pg, [8, 12, 13, 14, 15, 11]); pg.wait_for_timeout(600)
+            r = pg.evaluate("""()=>{const R=id=>document.getElementById(id).getBoundingClientRect(); const vis=id=>!document.getElementById(id).hidden;
+              return {board:R('board'), coach:R('coach'), bar:R('abar'), skip:R('btn-tut-skip'), next:vis('btn-tut-next')?R('btn-tut-next'):null, run:vis('btn-run')?R('btn-run'):null, quit:R('btn-quit'), W:innerWidth, H:innerHeight}}""")
+            over = lambda a, c: c is not None and not (a["right"] <= c["left"] or c["right"] <= a["left"] or a["bottom"] <= c["top"] or c["bottom"] <= a["top"])
+            bd = r["board"]
+            if over(bd, r["coach"]) or over(bd, r["bar"]) or over(bd, r["skip"]) or over(bd, r["next"]) or over(bd, r["run"]) or bd["right"] > r["W"] or r["skip"]["bottom"] > r["H"] or r["skip"]["height"] < 48 or (r["run"] and r["run"]["bottom"] > r["H"]):
+                bad.append((stp, r))
+            if stp == "e": shot(pg, "tut_layout_360.png")
+        ok(not bad and step(pg) == "e", "360×740：あそびかたの 盤・せつめい・ボタンが 重ならない", bad[:1])
+        ctx.close()
+
+    # ---------- はじめての しくみの 1行 ----------
+    if want("learn"):
+        ctx, pg = page(b, base)
+        got = {}
+        for i in (2, 3, 5, 6, 8):
+            pg.evaluate("i=>MACHI.startStage(i)", i); pg.wait_for_timeout(80)
+            got[i + 1] = pg.is_visible("#learn-tip") and pg.text_content("#learn-tip")
+        ok(all(got.values()), "3・4・6・7・9面：はじめての しくみを 1行で", got)
+        pg.evaluate("MACHI.startStage(0)"); pg.wait_for_timeout(80)
+        ok(pg.is_hidden("#learn-tip"), "しくみの ない 面は 出ない")
+        pg.evaluate("MACHI.startStage(5)"); pg.wait_for_timeout(80)
+        shot(pg, "learn_hint_stage6.png")
+        p0 = pt(pg, 0); pg.mouse.click(p0["x"], p0["y"])
+        ok(pg.is_hidden("#learn-tip"), "盤に さわると 消える")
         ctx.close()
 
     # ---------- 360×740：盤と ボタンが 重ならない ----------

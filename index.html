@@ -30,6 +30,7 @@
     <button class="btn big" id="btn-stages"><span class="d-main">ステージ</span><small id="stage-sub">★ 0 / 30</small></button>
   </div>
   <div class="sub-actions">
+    <button class="btn small" id="btn-howto">あそびかた</button>
     <button class="btn small" id="btn-album">アルバム</button>
     <button class="btn small" id="btn-settings">設定</button>
   </div>
@@ -38,7 +39,7 @@
 <!-- ステージえらび -->
 <section class="screen wrap" id="scr-stages" hidden>
   <div class="head">
-    <button class="iconbtn" id="btn-st-back" aria-label="タイトルへ">もどる</button>
+    <button class="iconbtn back" id="btn-st-back" aria-label="タイトルへ もどる">‹ もどる</button>
     <h2>ステージ</h2>
     <div class="head-stars" id="st-stars">★ 0</div>
   </div>
@@ -49,7 +50,7 @@
 <!-- ゲーム中 -->
 <section class="screen play" id="scr-play" data-kyuppo-play hidden>
   <div class="hud">
-    <button class="iconbtn" id="btn-quit" aria-label="やめる">✕</button>
+    <button class="iconbtn back" id="btn-quit" aria-label="もどる">‹ もどる</button>
     <div class="hud-title"><b id="p-name">ステージ 1</b><small id="p-sub"></small></div>
     <button class="iconbtn" id="btn-reset" aria-label="ぜんぶ 消す（R）">↺</button>
   </div>
@@ -58,19 +59,29 @@
     <div class="abar-msg" id="abar-msg" aria-live="polite"></div>
   </div>
   <p class="p-lead" id="p-lead"></p>
+  <div class="coach" id="coach" aria-live="polite" hidden><div class="coach-step" id="coach-step"></div><p id="coach-txt"></p></div>
   <div class="board-wrap" id="board-wrap">
     <canvas id="board" role="img" aria-label="庭の 地図。キュッポから 指で なぞって 道を 描く"></canvas>
     <div class="beat-tip" id="beat-tip" hidden></div>
+    <div class="learn-tip" id="learn-tip" hidden></div>
+    <div class="tut-hand" id="tut-hand" hidden aria-hidden="true"><svg viewBox="0 0 48 56" width="44" height="52"><path d="M17 30V8a5 5 0 0 1 10 0v15l2-1a5 5 0 0 1 6 2l1 1a5 5 0 0 1 6 3l1 2v10c0 8-6 14-14 14h-3c-6 0-10-3-13-8L6 36a5 5 0 0 1 8-6z" fill="#fff" stroke="#3A2630" stroke-width="3" stroke-linejoin="round"/><path d="M27 24v8M34 26v7M41 29v6" stroke="#3A2630" stroke-width="2.5" stroke-linecap="round"/></svg></div>
   </div>
   <p class="p-msg" id="p-msg" aria-live="polite"></p>
   <div class="p-bar">
     <button class="btn" id="btn-reset2">↺ 消す</button>
+    <button class="btn tut-only" id="btn-tut-skip">スキップ</button>
+    <button class="btn primary tut-only" id="btn-tut-next">つぎへ</button>
     <button class="btn primary" id="btn-run">▶ スタート</button>
   </div>
 </section>
 
 <!-- クリア（記念写真） -->
 <section class="screen wrap" id="scr-clear" hidden>
+  <div class="head">
+    <button class="iconbtn back" id="btn-cl-back" aria-label="もどる">‹ もどる</button>
+    <h2 id="cl-title">まちあわせ 成功！</h2>
+    <div></div>
+  </div>
   <div class="photo-box" id="photo-box">
     <canvas id="photo-cv" width="720" height="540" role="img" aria-label="記念写真"></canvas>
     <div class="flash" id="flash"></div>
@@ -86,6 +97,7 @@
     <div class="row2">
       <button class="btn small" id="btn-share">共有</button>
       <button class="btn small" id="btn-again">もう一度</button>
+      <button class="btn small" id="btn-cl-title">タイトルへ</button>
     </div>
     <p class="note" id="c-note"></p>
   </div>
@@ -94,7 +106,7 @@
 <!-- アルバム -->
 <section class="screen wrap" id="scr-album" hidden>
   <div class="head">
-    <button class="iconbtn" id="btn-al-back" aria-label="タイトルへ">もどる</button>
+    <button class="iconbtn back" id="btn-al-back" aria-label="タイトルへ もどる">‹ もどる</button>
     <h2>アルバム</h2>
     <div class="head-stars" id="al-count">0 まい</div>
   </div>
@@ -110,7 +122,7 @@
 <!-- 設定 -->
 <section class="screen wrap" id="scr-settings" hidden>
   <div class="head">
-    <button class="iconbtn" id="btn-se-back" aria-label="タイトルへ">もどる</button>
+    <button class="iconbtn back" id="btn-se-back" aria-label="タイトルへ もどる">‹ もどる</button>
     <h2>設定</h2>
     <div></div>
   </div>
@@ -128,6 +140,7 @@
   </div>
   <div class="howto">
     <h3>遊び方</h3>
+    <button class="btn" id="set-tutorial">▶ あそびかたを もう一度（練習）</button>
     <ol>
       <li>キュッポから 指（マウス）で なぞって、ゴールの 📷 まで 道を 描く。もどると 消える。</li>
       <li>道の 点 1つが 1拍。ふつうは 1ます 1拍、のんびり（からを せおった子）は 2拍。</li>
