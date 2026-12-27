@@ -17,7 +17,8 @@
 ## ルール（engine.js の 頭に くわしく）
 - 時間は 整数の「拍」。ふつう＝1ます 1拍、のんびり（からを せおった子）＝2拍。ぬかるみに 入る 1歩は 2倍。
 - すべり台：上の ます から 矢印の 向きへ 2ます の すべり台を こえ、3ます先へ 1拍（どの子も）。のぼれない。
-- ベンチ：道が 通る ベンチを 長押し（PC は クリック）で 1拍ずつ まつ（3 → 0 に もどる）。
+- ベンチ：道が 通る ベンチの となりに 札「ベンチで まつ ◯拍」と −／＋（44px）。＋は 3まで・−は 0まで。札・ベンチを タップ／長押し（PC は クリック）でも ＋1（3 の 次は 0）。
+  札の 場所は 上・下・右・左 から 道・キュッポ・ほかの 札と 重なりの すくない ところ（はしでは 向きを かえる）。道には まつ 拍の 点を ベンチに つみあげ＋Z。走る ときは ベンチに すわる（Z と「あと◯」）。
 - 細い橋：つながった 橋の ます に 同じ拍に 1人だけ。木・岩・池・さく は 通れない。
 - ぶつかり：同じ拍に 同じ ます（ゴールは べつ）／となり同士の 入れかわり／橋に 2人。
 - 「いる ます」：動いている 間は 出発した ます。道は すぐ前の ます に もどれない（描くときの 消す 操作）。前に 通った ます を また 通るのは よい。
@@ -40,13 +41,15 @@
 - あそびかた（`startTutorial`）：小さな 庭 4×4 で 6手順（a 指の お手本→自分で 描く／b 点＝拍・吹き出し／c 到着バー・早い子は たいくつ顔／d 遠回りで そろえる→バーが 光る／e ▶ スタート→ハイタッチ／f おわり）。
   はじめて ステージか 今日の1問を ひらく 前に 1回だけ 自動（記録が ある人には 出さない）。タイトル「あそびかた」・設定から もう一度。スキップ可。動きを へらす＝指は 止まった 絵。
   記録：`machiawase.v1` の `tut`（'done'／'skip'／'leave'）。
+- ベンチの つかいかた（`startBenchIntro`・3手順 g ＋を おす／h ▶ スタート／i すわって まった）：4面を はじめて ひらく 前に 1回だけ（4面 クリアずみなら 出ない）。
+  あそびかたの 最後「つぎ：ベンチ」・設定「ベンチの つかいかた」から もう一度。記録：`machiawase.v1` の `tutB`。
 - はじめての しくみ（3・4・6・7・9面の `learn`）：まだ クリアして いない 面で 盤の 上に 1行。盤に さわると 消える。
 
 ## 検証・テスト
 - `node tools/verify.js`：10面が 解ける・目標の拍が 合う・しくみ（ベンチ・ぬかるみ・橋・すべり台）が 要る・今日の1問 400日が 解けて 答えが 決まりに 合う・golden。
-- `python3 tests/test_machi.py [--no-shots] [--only draw,collide,clear,gimmick,stages,daily,nav,tutorial,learn,settings,layout,title]`
+- `python3 tests/test_machi.py [--no-shots] [--only draw,collide,clear,gimmick,bench,stages,daily,nav,tutorial,learn,settings,layout,title]`
   自分で サーバーを 立てる。キットは 手元の `kenji111w-tech.github.io/kit` を 読み、テストの 中だけ 許可リストに `machiawase.` を 足す。
-- 記録の キー：`machiawase.v1` だけ（`{v, stages:{id:{stars,best,wait0,short}}, daily:{日付:{num,T,target,stars,wait0,short,face,agents,paths}}, set:{sound,bgm,motion,bgmVol,sfxVol}, tut}`）。
+- 記録の キー：`machiawase.v1` だけ（`{v, stages:{id:{stars,best,wait0,short}}, daily:{日付:{num,T,target,stars,wait0,short,face,agents,paths}}, set:{sound,bgm,motion,bgmVol,sfxVol}, tut, tutB}`）。
 
 ## のこり・つぎ（v1 では やらない）
 広告・課金・サブスク／10面より 後の しくみ（一方通行・時間で ひらく門・ワープ・おつかい・日かげ）／ほかの人の 道・友だちの 写真／月の テーマ。

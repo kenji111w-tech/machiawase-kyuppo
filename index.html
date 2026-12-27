@@ -64,6 +64,7 @@
     <canvas id="board" role="img" aria-label="庭の 地図。キュッポから 指で なぞって 道を 描く"></canvas>
     <div class="beat-tip" id="beat-tip" hidden></div>
     <div class="learn-tip" id="learn-tip" hidden></div>
+    <div class="bench-ctls" id="bench-ctls"></div>
     <div class="tut-hand" id="tut-hand" hidden aria-hidden="true"><svg viewBox="0 0 48 56" width="44" height="52"><path d="M17 30V8a5 5 0 0 1 10 0v15l2-1a5 5 0 0 1 6 2l1 1a5 5 0 0 1 6 3l1 2v10c0 8-6 14-14 14h-3c-6 0-10-3-13-8L6 36a5 5 0 0 1 8-6z" fill="#fff" stroke="#3A2630" stroke-width="3" stroke-linejoin="round"/><path d="M27 24v8M34 26v7M41 29v6" stroke="#3A2630" stroke-width="2.5" stroke-linecap="round"/></svg></div>
   </div>
   <p class="p-msg" id="p-msg" aria-live="polite"></p>
@@ -141,10 +142,12 @@
   <div class="howto">
     <h3>遊び方</h3>
     <button class="btn" id="set-tutorial">▶ あそびかたを もう一度（練習）</button>
+    <button class="btn" id="set-bench">▶ ベンチの つかいかた（練習）</button>
     <ol>
       <li>キュッポから 指（マウス）で なぞって、ゴールの 📷 まで 道を 描く。もどると 消える。</li>
       <li>道の 点 1つが 1拍。ふつうは 1ます 1拍、のんびり（からを せおった子）は 2拍。</li>
       <li>上の 到着バーで 着く拍を そろえる。同じ拍・同じ ます は ぶつかる（赤く 光る）。</li>
+      <li>ベンチを 通る 道には「まつ」の −／＋ が 出る。＋で 1拍 まてる（3拍まで）。ベンチを タップ・長押しでも ＋1。</li>
       <li>▶ スタート（スペースキー）で 試し走り。何回でも ためせる。R で ぜんぶ 消す。</li>
     </ol>
   </div>

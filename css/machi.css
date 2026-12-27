@@ -147,3 +147,16 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .play[data-tut="e"] #abar.glow { animation: none; }
 .learn-tip { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); background: #FFF3B0; border: 2px solid var(--ink); border-radius: 99px; padding: 3px 14px; font-size: 14.5px; font-weight: 900; white-space: nowrap; pointer-events: none; z-index: 3; box-shadow: 0 3px 0 rgba(58, 38, 48, .18); }
 #set-tutorial { width: 100%; margin: 6px 0 2px; min-height: 48px; font-weight: 800; }
+/* ベンチの 札「まつ ◯拍」と −／＋（道が ベンチを 通る ときだけ。ボタンは 44px 以上） */
+.bench-ctls { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.bctl { --c: #D79A00; position: absolute; display: flex; align-items: center; gap: 2px; background: #fff; border: 2.5px solid var(--c); border-radius: 15px; padding: 2px; pointer-events: auto; box-shadow: 0 3px 0 rgba(58, 38, 48, .2); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.bctl button { border: 0; margin: 0; font: inherit; -webkit-appearance: none; appearance: none; }
+.bctl .bpm { width: 44px; height: 44px; border-radius: 12px; background: var(--c); color: #fff; font-size: 28px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; padding: 0 0 2px; }
+.bctl .bpm:disabled { opacity: .3; cursor: default; }
+.bctl .blab { min-height: 44px; min-width: 56px; padding: 0 3px; background: none; color: var(--ink); font-weight: 900; font-size: 15px; line-height: 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; white-space: nowrap; }
+.bctl .blab small { font-size: 10.5px; color: var(--ink-2); font-weight: 800; }
+.bctl .blab b { font-size: 19px; color: var(--c); }
+.bctl .blab:disabled { cursor: default; }
+.play[data-tut="g"] .bctl .bplus:not(:disabled) { animation: mk-hl .8s ease-in-out infinite alternate; box-shadow: 0 0 0 4px #FF6F91, 0 0 0 9px rgba(255, 111, 145, .3); }
+.play[data-tut="h"] #btn-run { animation: mk-hl .8s ease-in-out infinite alternate; box-shadow: 0 0 0 4px #FF6F91, 0 0 0 9px rgba(255, 111, 145, .3); }
+#set-bench { width: 100%; margin: 2px 0 4px; min-height: 48px; font-weight: 800; }

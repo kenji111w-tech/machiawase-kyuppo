@@ -60,13 +60,14 @@ def kit_route(route):
 
 
 def page(b, base, w=390, h=844, storage=None, init=None, reduced=False, iso=None, kit=True, tut=True):
+    # tut=True：あそびかた・ベンチの つかいかた を 見た あと（tut=False：はじめての 起動）
     ctx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=1, has_touch=True, locale="ja-JP", timezone_id="Asia/Tokyo",
                         accept_downloads=True, reduced_motion="reduce" if reduced else "no-preference")
     ctx.route(kyuppo_kit_pw.PATTERN, kit_route if kit else (lambda r: r.abort()))
     if storage is not None:
         ctx.add_init_script("try{ if(!sessionStorage.getItem('__s')){ localStorage.setItem(%s,%s); sessionStorage.setItem('__s','1'); } }catch(e){}" % (json.dumps(KEY), json.dumps(json.dumps(storage))))
     if tut:   # ふだんの テストは あそびかたを 見た あと（はじめての 起動の テストは tut=False）
-        ctx.add_init_script("try{ if(!localStorage.getItem(%s)) localStorage.setItem(%s,%s); }catch(e){}" % (json.dumps(KEY), json.dumps(KEY), json.dumps(json.dumps({"v": 1, "stages": {}, "daily": {}, "set": {"sound": True, "bgm": True, "motion": "auto"}, "tut": "done"}))))
+        ctx.add_init_script("try{ if(!localStorage.getItem(%s)) localStorage.setItem(%s,%s); }catch(e){}" % (json.dumps(KEY), json.dumps(KEY), json.dumps(json.dumps({"v": 1, "stages": {}, "daily": {}, "set": {"sound": True, "bgm": True, "motion": "auto"}, "tut": "done", "tutB": "done"}))))
     if iso: ctx.add_init_script(clock(iso))
     if init: ctx.add_init_script(init)
     pg = ctx.new_page()
@@ -590,6 +591,187 @@ def run_tests(b, base):
                 bad.append((stp, r))
             if stp == "e": shot(pg, "tut_layout_360.png")
         ok(not bad and step(pg) == "e", "360×740：あそびかたの 盤・せつめい・ボタンが 重ならない", bad[:1])
+        ctx.close()
+
+    # ---------- ベンチ：札「まつ ◯拍」と −／＋・すわる・はじめての ベンチの れんしゅう ----------
+    if want("bench"):
+        BR = """sel=>{const e=document.querySelector(sel); if(!e) return null; const r=e.getBoundingClientRect(); return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}}"""
+        def rect(pg, sel): return pg.evaluate(BR, sel)
+        def cellrect(pg, c): return pg.evaluate("""c=>{const g=MACHI.geo(), r=document.getElementById('board').getBoundingClientRect(), W=MACHI.cur().S.W;
+            const x=r.left+(c%W)*g.s, y=r.top+g.oy+Math.floor(c/W)*g.s; return {left:x,top:y,right:x+g.s,bottom:y+g.s}}""", c)
+        over = lambda a, c: a is not None and c is not None and not (a["right"] <= c["left"] + 0.5 or c["right"] <= a["left"] + 0.5 or a["bottom"] <= c["top"] + 0.5 or c["bottom"] <= a["top"] + 0.5)
+        lab = lambda pg: pg.evaluate("(document.querySelector('.bctl .blab b')||{}).textContent")
+        PA = [0, 1, 2, 3, 4, 5, 11, 17, 16, 15]   # 4面 W=6：ベンチ(4,0)=4 を 通って ゴール(3,2)=15・9拍
+        ctx, pg = page(b, base)
+        cdp = ctx.new_cdp_session(pg)
+        pg.evaluate("MACHI.startStage(3)"); pg.wait_for_timeout(120)
+        ok(cur(pg, "c.mode") == "stage" and pg.text_content("#learn-tip") == "NEW ベンチ：＋で その場で まてる", "4面の NEW：＋で その場で まてる")
+        mouse_draw(pg, [0, 1, 2, 3]); pg.wait_for_timeout(50)
+        ok(pg.locator(".bctl").count() == 0, "札は 道が ベンチを 通る ときだけ（まだ 通らない → なし）")
+        mouse_draw(pg, PA[3:]); pg.wait_for_timeout(50)
+        ok(pg.locator(".bctl").count() == 1 and "まつ" in pg.text_content(".bctl") and lab(pg) == "0", "ベンチを 通ると 札「まつ 0拍」が 出る", pg.text_content(".bctl") if pg.locator(".bctl").count() else None)
+        sz = [rect(pg, s_) for s_ in (".bctl .bminus", ".bctl .blab", ".bctl .bplus")]
+        ok(all(r["width"] >= 44 and r["height"] >= 44 for r in sz), "−・まつ・＋ は 44px 以上", [(r["width"], r["height"]) for r in sz])
+        ok(cur(pg, "c.arr[0]") == 9, "ベンチを 通る 道：9拍")
+        mk0 = pg.evaluate("document.querySelector('#abar-track .mk[data-a=\"0\"]').style.left")
+        pg.click(".bctl .bplus"); pg.wait_for_timeout(60)
+        mk1 = pg.evaluate("document.querySelector('#abar-track .mk[data-a=\"0\"]').style.left")
+        tip = pg.evaluate("()=>{const t=document.getElementById('beat-tip'); return t.hidden?null:t.textContent}")
+        ok(cur(pg, "c.paths[0].waits[4]") == 1 and cur(pg, "c.arr[0]") == 10 and lab(pg) == "1", "＋：まつ 1拍・着く拍が 10 に")
+        ok(mk0 != mk1, "＋で 到着バーの 印が すぐ うごく", (mk0, mk1))
+        ok(tip is not None and "拍" in tip, "＋の あと「あと◯拍／◯拍で とうちゃく」を 出す", tip)
+        pg.wait_for_timeout(120); shot(pg, "bench_badge.png")
+        pg.click(".bctl .bminus"); pg.wait_for_timeout(40)
+        ok(not cur(pg, "c.paths[0].waits[4]") and cur(pg, "c.arr[0]") == 9 and pg.is_disabled(".bctl .bminus"), "−：0 に もどる（0 で − は おせない）")
+        for _ in range(3): pg.click(".bctl .bplus"); pg.wait_for_timeout(30)
+        ok(cur(pg, "c.paths[0].waits[4]") == 3 and pg.is_disabled(".bctl .bplus") and cur(pg, "c.arr[0]") == 12, "＋は 3拍まで（3 で ＋は おせない）")
+        pg.click(".bctl .blab"); pg.wait_for_timeout(40)
+        ok(not cur(pg, "c.paths[0].waits[4]"), "札を タップ：＋1（3 の 次は 0）")
+        pg.click(".bctl .blab"); pg.wait_for_timeout(40)
+        ok(cur(pg, "c.paths[0].waits[4]") == 1, "札を タップ：0 → 1")
+        p4 = pt(pg, 4)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": p4["x"], "y": p4["y"]}]}); pg.wait_for_timeout(60)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); pg.wait_for_timeout(60)
+        ok(cur(pg, "c.paths[0].waits[4]") == 2, "ベンチを 指で タップ：＋1")
+        touch_hold(pg, 4, cdp)
+        ok(cur(pg, "c.paths[0].waits[4]") == 3, "ベンチを 長押し：＋1")
+        pg.mouse.click(p4["x"], p4["y"]); pg.wait_for_timeout(40)
+        ok(not cur(pg, "c.paths[0].waits[4]"), "ベンチを クリック：＋1（3 の 次は 0）")
+        # 札は ベンチ・キュッポ・盤の 外に はみ出さない
+        bc, wrap = rect(pg, ".bctl"), rect(pg, "#board-wrap")
+        starts = cur(pg, "c.S.agents.map(a=>a.start)")
+        ok(not over(bc, cellrect(pg, 4)) and not any(over(bc, cellrect(pg, s_)) for s_ in starts) and bc["left"] >= wrap["left"] and bc["right"] <= wrap["right"] and bc["top"] >= wrap["top"], "札は ベンチ・キュッポに 重ならない（はしでは 向きを かえる）", (bc, wrap))
+        # 試し走り：ベンチで すわる・のこりの 拍
+        pg.keyboard.press("r")
+        sol = solution(pg)
+        draw_solution(pg, sol)
+        wt = cur(pg, "c.tls.map(t=>t.wait)")
+        pg.evaluate("MACHI.setBeat(0.45)")
+        pg.click("#btn-run")
+        sat = None
+        for _ in range(60):
+            pg.wait_for_timeout(50)
+            si = cur(pg, "c.sitInfo||[]")
+            if si: sat = si[0]; break
+        ok(cur(pg, "c.phase") == "run" and pg.locator(".bctl").count() == 0, "走って いる 間は 札を かくす")
+        ok(sat is not None and sat["c"] == 4 and 1 <= sat["left"] <= 3, "走る：ベンチで すわって まつ（のこりの 拍）", (wt, sat))
+        if sat: shot(pg, "bench_run_sit.png")
+        lefts = set()
+        for _ in range(40):
+            pg.wait_for_timeout(40)
+            si = cur(pg, "c.sitInfo||[]")
+            if si: lefts.add(si[0]["left"])
+            elif lefts: break
+        ok(len(lefts) >= 1 and (max(wt) < 2 or len(lefts) >= 2), "のこりの 拍が へっていく", (wt, sorted(lefts)))
+        ok(wait_clear(pg, 12000), "ベンチで まって クリア")
+        ctx.close()
+        # 動きを へらす：すわる・のこりの 拍は 出る（Zz は 止まった 絵）
+        ctx, pg = page(b, base, reduced=True)
+        pg.evaluate("MACHI.startStage(3)"); pg.wait_for_timeout(100)
+        draw_solution(pg, solution(pg)); pg.evaluate("MACHI.setBeat(0.45)"); pg.click("#btn-run")
+        got = None
+        for _ in range(80):
+            pg.wait_for_timeout(40); si = cur(pg, "c.sitInfo||[]")
+            if si: got = si[0]; break
+        ok(got is not None and pg.evaluate("MACHI.reduced()"), "動きを へらす：ベンチで すわる・のこりの 拍", got)
+        ctx.close()
+
+        # はじめての ベンチ（4面）：れんしゅうが 1回だけ
+        base_st = {"v": 1, "stages": {"s01": {"stars": 3, "best": 6, "wait0": True, "short": True}}, "daily": {}, "set": {"sound": True, "bgm": True, "motion": "auto", "bgmVol": 30}, "tut": "done"}
+        step = lambda pg: pg.evaluate("(MACHI.cur()&&MACHI.cur().tut)? MACHI.cur().tut.kind+':'+MACHI.cur().tut.step : null")
+        ctx, pg = page(b, base, storage=base_st)
+        pg.evaluate("MACHI.setBeat(0.3)")
+        pg.evaluate("MACHI.startStage(3)"); pg.wait_for_timeout(250)
+        ok(step(pg) == "bench:g" and "ベンチで まてる！ ＋で 1拍 まつ" in pg.text_content("#coach"), "4面の 前に ベンチの れんしゅう（＋で 1拍 まつ）")
+        ok(pg.is_visible("#tut-hand") and pg.locator(".bctl").count() == 1 and pg.is_visible("#btn-tut-skip"), "指が ＋を さす・スキップ できる")
+        hr, pr = rect(pg, "#tut-hand"), rect(pg, ".bctl .bplus")
+        ok(abs((hr["left"] + 15) - (pr["left"] + pr["width"] / 2)) < 6 and hr["top"] >= pr["top"] - 2 and hr["top"] <= pr["bottom"] + 12, "指は ＋の 上", (hr, pr))
+        arr0 = cur(pg, "c.arr.join(',')")
+        shot(pg, "bench_intro_1.png")
+        pg.click(".bctl .bplus"); pg.wait_for_timeout(100)
+        ok(cur(pg, "c.arr.join(',')") == "6,6" and arr0 == "5,6", "＋で 1拍 まつ → 印が そろう", (arr0, cur(pg, "c.arr.join(',')")))
+        ok(pg.evaluate("document.getElementById('abar').classList.contains('glow')"), "到着バーが 光る")
+        pg.wait_for_timeout(800)
+        ok(step(pg) == "bench:h" and pg.is_visible("#btn-run") and pg.is_disabled(".bctl .bplus"), "そろったら ▶ スタートへ（札は もう さわれない）")
+        shot(pg, "bench_intro_2.png")
+        pg.click("#btn-run")
+        sat = None
+        for _ in range(80):
+            pg.wait_for_timeout(40); si = cur(pg, "c.sitInfo||[]")
+            if si: sat = si[0]; break
+        ok(sat is not None and sat["a"] == 0 and sat["c"] == 1, "れんしゅう：ベンチに すわって まつ", sat)
+        pg.wait_for_function("MACHI.cur() && MACHI.cur().tut && MACHI.cur().tut.step==='i'", timeout=8000)
+        ok(pg.evaluate("JSON.parse(localStorage.getItem('machiawase.v1')).tutB") == "done", "おわったことを machiawase.v1（tutB）に 保存")
+        shot(pg, "bench_intro_3.png")
+        ok("あそぶ" in pg.text_content("#btn-tut-next") and pg.is_hidden("#btn-tut-skip"), "おわり：あそぶ！")
+        pg.click("#btn-tut-next"); pg.wait_for_timeout(150)
+        ok(cur(pg, "c.mode") == "stage" and cur(pg, "c.idx") == 3 and pg.is_hidden("#coach"), "れんしゅうの あと 4面へ")
+        pg.click("#btn-quit"); pg.evaluate("MACHI.startStage(3)"); pg.wait_for_timeout(100)
+        ok(cur(pg, "c.mode") == "stage", "2回めからは 出ない")
+        sv = pg.evaluate("JSON.parse(localStorage.getItem('machiawase.v1'))")
+        ok(sv["stages"]["s01"]["stars"] == 3 and sv["set"]["bgmVol"] == 30 and sv["tut"] == "done" and sv["v"] == 1, "前の 記録は こわれない", sv)
+        # あそびかた・設定から もう一度
+        pg.click("#btn-quit"); pg.click("#btn-st-back"); pg.click("#btn-settings"); pg.click("#set-bench"); pg.wait_for_timeout(150)
+        ok(step(pg) == "bench:g", "設定から ベンチの れんしゅう")
+        pg.click("#btn-tut-skip"); pg.wait_for_timeout(100)
+        ok(pg.evaluate("MACHI.screen()") == "settings" and pg.evaluate("MACHI.store().tutB") == "done", "スキップ → 設定（done は のこる）")
+        pg.click("#btn-se-back"); pg.click("#btn-howto"); pg.wait_for_timeout(150)
+        mouse_draw(pg, [0, 1, 2, 3, 7, 11]); pg.wait_for_timeout(400); pg.click("#btn-tut-next"); pg.click("#btn-tut-next"); pg.wait_for_timeout(100)
+        mouse_draw(pg, [8, 12, 13, 14, 15, 11]); pg.wait_for_timeout(700); pg.click("#btn-run")
+        pg.wait_for_function("MACHI.cur() && MACHI.cur().tut && MACHI.cur().tut.step==='f'", timeout=8000)
+        ok("ベンチ" in pg.text_content("#btn-tut-next") and pg.is_visible("#btn-tut-skip") and "おわる" in pg.text_content("#btn-tut-skip"), "あそびかたの 最後に「つぎ：ベンチ」")
+        pg.click("#btn-tut-next"); pg.wait_for_timeout(150)
+        ok(step(pg) == "bench:g", "あそびかた → ベンチの れんしゅう")
+        pg.click("#btn-quit"); pg.wait_for_timeout(100)
+        ok(pg.evaluate("MACHI.screen()") == "title" and pg.text_content("#btn-tut-skip") == "スキップ", "もどる → タイトル")
+        ctx.close()
+        # スキップ → 4面（記録は skip・もう 出ない）／クリアずみの 人には 出ない
+        ctx, pg = page(b, base, storage=base_st)
+        pg.evaluate("MACHI.startStage(3)"); pg.wait_for_timeout(150)
+        pg.click("#btn-tut-skip"); pg.wait_for_timeout(100)
+        ok(cur(pg, "c.mode") == "stage" and cur(pg, "c.idx") == 3 and pg.evaluate("MACHI.store().tutB") == "skip", "スキップ → 4面（記録は skip）")
+        pg.click("#btn-quit"); pg.evaluate("MACHI.startStage(3)"); pg.wait_for_timeout(100)
+        ok(cur(pg, "c.mode") == "stage", "スキップの あとは 出ない")
+        ctx.close()
+        st2 = dict(base_st); st2["stages"] = {"s04": {"stars": 2, "best": 8, "wait0": False, "short": False}}
+        ctx, pg = page(b, base, storage=st2)
+        pg.evaluate("MACHI.startStage(3)"); pg.wait_for_timeout(100)
+        ok(cur(pg, "c.mode") == "stage", "4面を クリアずみなら 出ない")
+        ctx.close()
+        # 動きを へらす：指は 止まった 絵
+        ctx, pg = page(b, base, storage=base_st, reduced=True)
+        pg.evaluate("MACHI.startStage(3)"); pg.wait_for_timeout(200)
+        h1 = pg.evaluate("document.getElementById('tut-hand').style.transform"); pg.wait_for_timeout(450)
+        h2 = pg.evaluate("document.getElementById('tut-hand').style.transform")
+        ok(pg.is_visible("#tut-hand") and h1 == h2 and h1 != "", "動きを へらす：＋を さす 指は 止まった まま", (h1, h2))
+        ctx.close()
+        # 360×740：れんしゅうと 4面で 札・盤・ボタンが 重ならない
+        ctx, pg = page(b, base, w=360, h=740, storage=base_st)
+        bad = []
+        pg.evaluate("MACHI.startStage(3)"); pg.wait_for_timeout(200)
+        def chk(tag):
+            r = {k: rect(pg, s_) for k, s_ in (("board", "#board"), ("coach", "#coach:not([hidden])"), ("bar", "#abar"), ("pbar", ".p-bar"), ("bctl", ".bctl"), ("hud", ".hud"), ("lead", "#p-lead"))}
+            W, H = pg.evaluate("[innerWidth, innerHeight]")
+            bct = r["bctl"]
+            if bct is None or over(bct, r["bar"]) or over(bct, r["pbar"]) or over(bct, r["coach"]) or over(bct, r["hud"]) or bct["left"] < 0 or bct["right"] > W or bct["bottom"] > H: bad.append((tag, r))
+            if over(r["board"], r["coach"]) or over(r["board"], r["pbar"]) or over(r["board"], r["bar"]): bad.append((tag, "board", r))
+            starts = cur(pg, "c.S.agents.map(a=>a.start)")
+            bcells = cur(pg, "c.S.bench.map((x,i)=>x?i:-1).filter(i=>i>=0)")
+            if any(over(bct, cellrect(pg, c_)) for c_ in starts + bcells): bad.append((tag, "cell"))
+        chk("intro")
+        shot(pg, "bench_layout_360_intro.png")
+        pg.click("#btn-tut-skip"); pg.wait_for_timeout(100)
+        mouse_draw(pg, PA); pg.wait_for_timeout(60)
+        pg.click(".bctl .bplus"); pg.wait_for_timeout(60)
+        chk("stage4")
+        shot(pg, "bench_layout_360.png")
+        # 8面・10面・今日の1問（ベンチの ある 庭）も 答えを 描いて 札を たしかめる
+        for i in (7, 9):
+            pg.evaluate("i=>MACHI.startStage(i)", i); pg.wait_for_timeout(100)
+            sol = solution(pg)
+            for p_ in sol: mouse_draw(pg, p_["path"])
+            if pg.locator(".bctl").count(): chk("stage%d" % (i + 1))
+        ok(not bad, "360×740：札が 盤の 外・ボタン・到着バー・キュッポ・ベンチに 重ならない", bad[:2])
         ctx.close()
 
     # ---------- はじめての しくみの 1行 ----------

@@ -36,6 +36,7 @@
     if (name === 'album') renderAlbum();
     if (name === 'settings') renderSettings();
     if (name === 'play') requestAnimationFrame(layout);
+    renderBenchCtl();
   }
   function toast(msg, ms) {
     var t = $('toast'); t.textContent = msg; t.hidden = false;
@@ -93,6 +94,7 @@
   var cur = null, cv = $('board'), g = cv.getContext('2d'), geo = { s: 40, ox: 0, oy: 0, dpr: 1 };
   function startStage(i) {
     var def = ST[i];
+    if (needBenchIntro(def)) { startBenchIntro('stages', { kind: 'stage', i: i }); return; }
     begin({ mode: 'stage', idx: i, def: def, title: 'ステージ ' + (i + 1) + '　' + def.name, lead: def.lead });
   }
   function startDaily(date) {
@@ -147,6 +149,7 @@
     }
     if (cur.match && !cur.lastMatch && !cur.cols.length) SND.match();
     cur.lastMatch = cur.match && !cur.cols.length;
+    renderBenchCtl();
   }
   function renderBar() {
     var S = cur.S, arr = cur.arr, max = Math.max(cur.def.target + 2, 8);
@@ -173,6 +176,7 @@
     geo = { s: s, dpr: dpr, oy: oy, W: S.W * s, H: S.H * s + oy };
     cv.style.width = geo.W + 'px'; cv.style.height = geo.H + 'px';
     cv.width = Math.round(geo.W * dpr); cv.height = Math.round(geo.H * dpr);
+    renderBenchCtl();
   }
   window.addEventListener('resize', function () { layout(); });
   function cellAt(e) {
@@ -190,14 +194,17 @@
     if (cur.phase === 'stopped') { cur.phase = 'edit'; cur.run = null; recompute(); }
     $('learn-tip').hidden = true;
     var S = cur.S, a = -1, mode = '';
-    if (cur.tut && cur.tut.allow < 0) return;   // あそびかた：見る だけの 手順
+    if (cur.tut && cur.tut.allow < 0) {   // あそびかた：見る だけの 手順（ベンチの 手順は ベンチを タップできる）
+      if (cur.tut.step === 'g' && S.bench[c]) { benchWait(c, 'tap'); tutCheck(); }
+      return;
+    }
     for (var i = 0; i < S.agents.length; i++) if (S.agents[i].start === c) { a = i; mode = 'new'; }
     if (a < 0) for (i = 0; i < cur.paths.length; i++) { var p = cur.paths[i].path; if (p.length > 1 && p[p.length - 1] === c && cur.arr[i] < 0) { a = i; mode = 'cont'; } }
     if (cur.tut) { if (a !== cur.tut.allow) { a = -1; mode = ''; } else { cur.tut.demo = false; $('tut-hand').hidden = true; } }
     try { cv.setPointerCapture(e.pointerId); } catch (er) {}
     var d = cur.drag = { id: e.pointerId, a: a, mode: mode, start: c, moved: false, type: e.pointerType, x: e.clientX, y: e.clientY, bench: S.bench[c] ? c : -1, changed: false };
     if (d.bench >= 0 && e.pointerType !== 'mouse') {
-      d.timer = setTimeout(function () { if (cur && cur.drag === d && !d.moved) { d.longDone = true; benchWait(c); } }, LONG);
+      d.timer = setTimeout(function () { if (cur && cur.drag === d && !d.moved) { d.longDone = true; benchWait(c, 'tap'); } }, LONG);
     }
     if (a >= 0) { cur.sel = a; SND.tap(); showTip(e); }
   });
@@ -222,10 +229,7 @@
     var d = cur && cur.drag; if (!d || d.id !== e.pointerId) return;
     clearTimeout(d.timer);
     cur.drag = null; $('beat-tip').hidden = true;
-    if (!d.moved && d.bench >= 0 && !d.longDone) {
-      if (d.type === 'mouse') benchWait(d.bench);
-      else toast('ベンチは 長押しで 1拍ずつ まてる');
-    }
+    if (!d.moved && d.bench >= 0 && !d.longDone) benchWait(d.bench, 'tap');   // ベンチを タップ（指・マウス）＝ ＋1
     if (cur.tut) tutCheck();
   }
   cv.addEventListener('pointerup', endDrag);
@@ -259,24 +263,116 @@
     P.path.pop();
     for (var k in P.waits) if (+k >= P.path.length) delete P.waits[k];
   }
-  function benchWait(c) {
+  // ベンチの ます を 通る 子（えらんでいる子 が 通れば その子）。{ a: 子, i: 道の番号 } か null
+  function benchOwner(c) {
     var best = -1, idx = -1;
     cur.paths.forEach(function (p, a) {
       var j = p.path.indexOf(c);
-      if (j >= 0 && (best < 0 || a === cur.sel)) { best = a; idx = j; }
+      if (j >= 1 && (best < 0 || a === cur.sel)) { best = a; idx = j; }
     });
-    if (best < 0) { toast('ベンチを 通る 道を 描いてから'); return; }
-    var w = cur.paths[best].waits, n = ((w[idx] | 0) + 1) % 4;
-    if (n) w[idx] = n; else delete w[idx];
-    SND.wait(n);
-    cur.fx.push({ kind: 'wait', c: c, a: best, n: n, t0: performance.now() });
-    recompute();
+    return best < 0 ? null : { a: best, i: idx };
   }
+  // ベンチで まつ 拍を かえる。how：'+'（3まで）／'-'（0まで）／'tap'（ベンチ・札を タップ・長押し＝ ＋1、3の 次は 0）
+  function benchWait(c, how) {
+    if (!cur || cur.phase === 'run' || cur.phase === 'clear') return;
+    if (cur.tut && cur.tut.step !== 'g') return;
+    var o = benchOwner(c);
+    if (!o) { toast('ベンチを 通る 道を 描いてから'); return; }
+    var w = cur.paths[o.a].waits, old = w[o.i] | 0, n;
+    if (how === '+' && old >= 3) { toast('ベンチで まてるのは 3拍まで'); return; }
+    if (how === '+') n = old + 1; else if (how === '-') n = Math.max(0, old - 1); else n = (old + 1) % 4;
+    if (n === old) return;
+    if (cur.phase === 'stopped') { cur.phase = 'edit'; cur.run = null; }
+    $('learn-tip').hidden = true;
+    if (n) w[o.i] = n; else delete w[o.i];
+    SND.wait(n);
+    cur.fx.push({ kind: 'wait', c: c, a: o.a, n: n, t0: performance.now() });
+    recompute();
+    benchTip(o.a, c);
+  }
+  // まつ 拍を かえたら「あと◯拍」を 札の 上に 少し 出す
+  function benchTip(a, c) {
+    var tip = $('beat-tip'), el = $('bench-ctls').querySelector('.bctl[data-c="' + c + '"]');
+    var t = tipText(a), r = $('board-wrap').getBoundingClientRect(), x, y;
+    if (el) { var q = el.getBoundingClientRect(); x = q.left + q.width / 2 - r.left; y = q.top - r.top - 4; if (y < 34) y = q.bottom - r.top + 34; }
+    else { var p = cellPoint(c); x = p.x - r.left; y = p.y - r.top - 40; }
+    tip.textContent = t.txt; tip.className = 'beat-tip' + (t.cls ? ' ' + t.cls : '');
+    tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.hidden = false;
+    clearTimeout(benchTip.tm);
+    benchTip.tm = setTimeout(function () { if (!(cur && cur.drag) && !(cur && cur.tut && cur.tut.step === 'b')) tip.hidden = true; }, 1600);
+  }
+  /* ---- ベンチの 札「まつ ◯拍」と −／＋（道が ベンチを 通る ときだけ。ベンチの となりに、道と キュッポを なるべく かくさない 向きへ） ---- */
+  function renderBenchCtl() {
+    var box = $('bench-ctls');
+    var on = cur && curScr === 'play' && cur.phase !== 'run' && cur.phase !== 'clear' && !(cur.tut && cur.tut.kind !== 'bench');
+    var S = on ? cur.S : null, list = [];
+    if (on) for (var c = 0; c < S.N; c++) if (S.bench[c]) { var o = benchOwner(c); if (o) list.push({ c: c, a: o.a, n: cur.paths[o.a].waits[o.i] | 0 }); }
+    var lock = !!(cur && cur.tut && cur.tut.step !== 'g');
+    var wr = $('board-wrap').getBoundingClientRect(), cr = cv.getBoundingClientRect();
+    var sig = on && list.length ? JSON.stringify([list, lock, geo.s, Math.round(cr.left - wr.left), Math.round(cr.top - wr.top), Math.round(wr.width), Math.round(wr.height), cur.paths.map(function (p) { return p.path.join('.'); })]) : '';
+    if (sig === box._sig) return;
+    box._sig = sig;
+    if (!sig) { box.innerHTML = ''; return; }
+    box.innerHTML = list.map(function (b) {
+      return '<div class="bctl" data-c="' + b.c + '" data-a="' + b.a + '" style="--c:' + A.AG[b.a].path + '">' +
+        '<button type="button" class="bpm bminus" data-act="-" aria-label="ベンチで まつ 拍を へらす"' + (b.n <= 0 || lock ? ' disabled' : '') + '>−</button>' +
+        '<button type="button" class="blab" data-act="tap" aria-label="ベンチで まつ ' + b.n + '拍（タップで ＋1）"' + (lock ? ' disabled' : '') + '><small>ベンチで</small><span>まつ <b>' + b.n + '</b>拍</span></button>' +
+        '<button type="button" class="bpm bplus" data-act="+" aria-label="ベンチで まつ 拍を ふやす"' + (b.n >= 3 || lock ? ' disabled' : '') + '>＋</button></div>';
+    }).join('');
+    // おく 場所：上・下（まん中／左よせ／右よせ）・右・左 から、道・キュッポ・ほかの 札と 重なりの すくない ところ
+    var s = geo.s, ox = cr.left - wr.left, oy = cr.top - wr.top + geo.oy, W = wr.width, H = wr.height, taken = [];
+    var busy = {};   // ます → 重ねたくない おもさ
+    function addBusy(cc, k) { busy[cc] = Math.max(busy[cc] || 0, k); }
+    cur.paths.forEach(function (p) { p.path.forEach(function (cc) { addBusy(cc, 3); }); });
+    S.goalCells.forEach(function (cc) { addBusy(cc, 4); });
+    for (var cc = 0; cc < S.N; cc++) if (S.bench[cc]) addBusy(cc, 6);
+    S.agents.forEach(function (ag) { addBusy(ag.start, 8); });
+    Array.prototype.forEach.call(box.children, function (el) {
+      var c = +el.dataset.c, w = el.offsetWidth, h = el.offsetHeight, bx = ox + (c % S.W) * s, by = oy + ((c / S.W) | 0) * s, gap = 3;
+      var cands = [[bx + s / 2 - w / 2, by - h - gap], [bx, by - h - gap], [bx + s - w, by - h - gap],
+        [bx + s / 2 - w / 2, by + s + gap], [bx, by + s + gap], [bx + s - w, by + s + gap],
+        [bx + s + gap, by + s / 2 - h / 2], [bx - w - gap, by + s / 2 - h / 2]];
+      var best = null;
+      cands.forEach(function (p, k) {
+        var x = Math.max(2, Math.min(W - w - 2, p[0])), y = Math.max(2, Math.min(H - h - 2, p[1]));
+        var pen = k * 0.01 + (Math.abs(x - p[0]) + Math.abs(y - p[1])) / s * 0.3;
+        var x0 = Math.floor((x - ox) / s), x1 = Math.floor((x + w - ox - 0.01) / s), y0 = Math.floor((y - oy) / s), y1 = Math.floor((y + h - oy - 0.01) / s);
+        for (var gy = Math.max(0, y0); gy <= Math.min(S.H - 1, y1); gy++) for (var gx = Math.max(0, x0); gx <= Math.min(S.W - 1, x1); gx++) {
+          var q = gy * S.W + gx, ix = Math.min(x + w, ox + (gx + 1) * s) - Math.max(x, ox + gx * s), iy = Math.min(y + h, oy + (gy + 1) * s) - Math.max(y, oy + gy * s);
+          if (ix <= 0 || iy <= 0) continue;
+          var f = ix * iy / (s * s);
+          pen += f * (q === c ? 1000 : (busy[q] || 0.2));
+        }
+        taken.forEach(function (t) { var ix = Math.min(x + w, t[0] + t[2]) - Math.max(x, t[0]), iy = Math.min(y + h, t[1] + t[3]) - Math.max(y, t[1]); if (ix > 0 && iy > 0) pen += 50 * ix * iy / (s * s); });
+        if (!best || pen < best.pen) best = { pen: pen, x: x, y: y, k: k };
+      });
+      taken.push([best.x, best.y, w, h]);
+      el.style.left = Math.round(best.x) + 'px'; el.style.top = Math.round(best.y) + 'px';
+      el.dataset.side = best.k < 3 ? 'up' : best.k < 6 ? 'down' : best.k === 6 ? 'right' : 'left';
+    });
+  }
+  $('bench-ctls').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || b.disabled || !cur) return;
+    var el = b.closest('.bctl'), c = +el.dataset.c;
+    if (cur.sel < 0 || cur.paths[cur.sel].path.indexOf(c) < 1) cur.sel = +el.dataset.a;
+    benchWait(c, b.dataset.act);
+    if (cur && cur.tut) tutCheck();
+  });
+  // ふれても 盤の 描く 操作が はじまらないように
+  $('bench-ctls').addEventListener('pointerdown', function (e) { e.stopPropagation(); });
   // 「あと◯拍」：指の 40px 上
   function showTip(e) {
     var d = cur.drag, tip = $('beat-tip');
     if (!d || d.a < 0) { tip.hidden = true; return; }
-    var a = d.a, tl = cur.tls[a], ref = -1;
+    var t = tipText(d.a), r = $('board-wrap').getBoundingClientRect();
+    clearTimeout(benchTip.tm);
+    tip.textContent = t.txt; tip.className = 'beat-tip' + (t.cls ? ' ' + t.cls : '');
+    tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top - 40) + 'px';
+    tip.hidden = false;
+  }
+
+  function tipText(a) {
+    var tl = cur.tls[a], ref = -1;
     cur.arr.forEach(function (x, b) { if (b !== a && x >= 0) ref = Math.max(ref, x); });
     var txt, cls = '';
     if (tl.arrive >= 0) {
@@ -288,10 +384,7 @@
       var left = ref - tl.len;
       if (left >= 0) txt = 'あと' + left + '拍'; else { txt = (-left) + '拍 オーバー'; cls = 'over'; }
     } else txt = tl.len + '拍め';
-    var r = $('board-wrap').getBoundingClientRect();
-    tip.textContent = txt; tip.className = 'beat-tip' + (cls ? ' ' + cls : '');
-    tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top - 40) + 'px';
-    tip.hidden = false;
+    return { txt: txt, cls: cls };
   }
 
   /* ---- ボタン・キー ---- */
@@ -314,7 +407,7 @@
   var backTo = 'title';
   document.addEventListener('keydown', function (e) {
     if (curScr !== 'play' || !cur) return;
-    if (cur.tut && cur.tut.step !== 'e') return;
+    if (cur.tut && cur.tut.step !== 'e' && cur.tut.step !== 'h') return;
     if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); startRun(); }
     else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); resetAll(); }
   });
@@ -322,7 +415,7 @@
   /* ---- 試し走り ---- */
   function startRun() {
     if (!cur || cur.phase === 'run' || cur.phase === 'clear') return;
-    if (cur.tut && cur.tut.step !== 'e') return;
+    if (cur.tut && cur.tut.step !== 'e' && cur.tut.step !== 'h') return;
     if (cur.phase === 'stopped') { cur.phase = 'edit'; recompute(); }
     if (!cur.arr.every(function (x) { return x >= 0; })) { setMsg('まだ ゴールまで 道が とどいていない子が いるよ', 'bad'); SND.miss(); return; }
     var cols = E.collisions(cur.S, cur.tls, { full: true }), end = Math.max.apply(null, cur.arr);
@@ -330,6 +423,8 @@
     cur.run = { t0: performance.now(), col: cols[0] || null, end: end, lastBeat: -1, done: false };
     setMsg('');
     $('btn-run').disabled = true;
+    $('beat-tip').hidden = true;
+    renderBenchCtl();
   }
   function runTime(now) { return (now - cur.run.t0) / 1000 / BEAT; }
   function tickRun(now) {
@@ -343,6 +438,7 @@
       if (!reduced()) burst(R.col.x, R.col.y, '#FFD23F');
       setMsg('ぶつかった！（' + Math.ceil(R.col.t) + '拍め）道を 描きなおそう', 'bad');
       $('btn-run').disabled = false;
+      renderBenchCtl();
       return;
     }
     R.t = Math.min(t, R.end);
@@ -352,12 +448,13 @@
         SND.high5();
         if (!reduced()) burst(cur.S.goalCells[0] % cur.S.W, (cur.S.goalCells[0] / cur.S.W) | 0, '#FF8AA0');
         R.cheerAt = now;
-        setTimeout(function () { if (cur && cur.run === R) { if (cur.tut) tutStep('f'); else finishClear(); } }, reduced() ? 500 : 1300);
+        setTimeout(function () { if (cur && cur.run === R) { if (cur.tut) tutStep(cur.tut.kind === 'bench' ? 'i' : 'f'); else finishClear(); } }, reduced() ? 500 : 1300);
       } else {
         cur.phase = 'stopped';
         SND.miss();
         setMsg('そろわなかった… ' + cur.arr.map(function (x, a) { return A.AG[a].name + ' ' + x + '拍'; }).join('・'), 'bad');
         $('btn-run').disabled = false;
+        renderBenchCtl();
       }
     }
   }
@@ -389,6 +486,15 @@
       A.E(g, mx, my, s * 0.16, s * 0.16, '#E23B3B', '#fff', 2);
       g.fillStyle = '#fff'; g.font = '900 ' + Math.round(s * 0.24) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', mx, my + 1);
     });
+    // 道が 通る ベンチ：子の 色の 点線の わく（となりの 札「まつ ◯拍」と おなじ 色）
+    if (cur.phase === 'edit' || cur.phase === 'stopped') {
+      for (var bc = 0; bc < S.N; bc++) if (S.bench[bc]) {
+        var bo = benchOwner(bc); if (!bo) continue;
+        g.save(); g.strokeStyle = A.AG[bo.a].path; g.lineWidth = Math.max(2, s * 0.06); g.setLineDash([s * 0.12, s * 0.08]);
+        if (!reduced()) g.lineDashOffset = -T * s * 0.3;
+        A.rr(g, (bc % S.W) * s + 2, ((bc / S.W) | 0) * s + 2, s - 4, s - 4, s * 0.16); g.stroke(); g.restore();
+      }
+    }
     // きのうの 道（うすく）
     if (cur.ghost) {
       g.save(); g.globalAlpha = 0.28; g.setLineDash([s * 0.12, s * 0.1]); g.lineCap = 'round'; g.lineJoin = 'round';
@@ -421,18 +527,18 @@
         }
         A.E(g, x, y, s * (big ? 0.1 : 0.065), s * (big ? 0.1 : 0.065), '#fff', col, Math.max(1.5, s * 0.035));
       });
-      // ベンチで まつ 拍
+      // ベンチで まつ 拍：ベンチの 上に 点を つみあげる（1点＝1拍）＋ Zz
       for (var k in P.waits) {
-        var cc = P.path[+k]; if (cc == null) continue;
-        var bx = cx(cc % S.W) + s * 0.28, by = cx((cc / S.W) | 0) - s * 0.3;
-        A.E(g, bx, by, s * 0.2, s * 0.17, col, '#fff', 2);
-        g.fillStyle = '#fff'; g.font = '900 ' + Math.round(s * 0.2) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText('+' + P.waits[k], bx, by + 1);
+        var cc = P.path[+k]; if (cc == null || !S.bench[cc]) continue;
+        var nW = Math.min(3, P.waits[k] | 0), bx = (cc % S.W) * s + s * 0.18 + off, by = ((cc / S.W) | 0) * s + s * 0.8;
+        for (var q = 0; q < nW; q++) A.E(g, bx, by - q * s * 0.21, s * 0.105, s * 0.105, col, '#fff', Math.max(1.5, s * 0.04));
+        zz(g, bx + s * 0.3, by - (nW - 1) * s * 0.21 - s * 0.08, s * 0.17, col);
       }
       if (tl.arrive < 0 && !tl.ok) {}   // 描けない 道は 来ない
     });
     // キュッポ
     var t = cur.run && cur.phase !== 'edit' ? cur.run.t : 0;
+    cur.sitInfo = [];
     var goal = S.goalCells[0], gx = goal % S.W, gy = (goal / S.W) | 0, nA = S.agents.length;
     S.agents.forEach(function (ag, a) {
       var tl = cur.tls[a], p = cur.run && cur.phase !== 'edit' ? E.where(S, tl, Math.min(t, tl.len)) : E.xy(S, ag.start);
@@ -443,6 +549,10 @@
       var hc = cur.phase === 'stopped' && cur.run && cur.run.col;
       if (hc && (hc.a === a || hc.b === a) && hc.kind === 'same') p = { x: p.x + (hc.a === a ? -0.2 : 0.2), y: p.y };
       var o = { a: a, n: ag.n, slow: ag.slow, expr: face(a, t, now) };
+      // ベンチで まっている 間：すわる（つぶれた 形・ねむい 顔）＋ Zz ＋ のこりの 拍
+      var sit = null;
+      if (cur.run && cur.phase !== 'edit') tl.seg.forEach(function (sg) { if (sg.wait && t >= sg.t0 && t < sg.t1) sit = sg; });
+      if (sit) { o.expr = 'sleepy'; cur.sitInfo.push({ a: a, c: sit.from, left: Math.ceil(sit.t1 - t - 1e-6) }); }
       if (!reduced()) {
         if (cur.phase === 'run' && !(tl.arrive >= 0 && t >= tl.arrive)) { var bb = (t * (ag.slow ? 0.5 : 1)) % 1; o.bob = -Math.abs(Math.sin(bb * Math.PI)) * 0.1; }
         else if (cur.run && cur.run.cheerAt) { var ps = Rig.pose('cheer', (now - cur.run.cheerAt) / 1000 + a * 0.12); o.bob = ps.dy; o.rot = ps.rot; o.sx = ps.sx; o.sy = ps.sy; o.earUp = true; }
@@ -452,7 +562,24 @@
       }
       var R = s * (nA > 3 ? 0.36 : 0.4) * (dg < 1 ? (nA > 2 ? 0.7 : 0.82) : 1);
       if (cur.sel === a && cur.drag) { A.E(g, cx(p.x), cx(p.y) + R * 0.2, R * 1.15, R * 1.15, 'rgba(255,255,255,.55)', A.AG[a].path, 2.5); }
-      A.kyuppo(g, cx(p.x), cx(p.y) - R * 0.05, R, o);
+      if (sit) {
+        o.bob = 0; o.rot = 0; o.sx = 1.12; o.sy = 0.84;
+        if (!reduced()) { var br = Math.sin(now / 500 + a); o.sy += br * 0.02; o.sx -= br * 0.015; }   // すう・はく
+        A.kyuppo(g, cx(p.x), cx(p.y) - R * 0.05 + s * 0.06, R, o);
+        var left = Math.ceil(sit.t1 - t - 1e-6), zt = reduced() ? 0.4 : (now / 1000) % 1.6 / 1.6;
+        for (var zi = 0; zi < 2; zi++) {
+          var zu = (zt + zi * 0.5) % 1;
+          g.save(); g.globalAlpha = reduced() ? 1 : Math.min(1, (1 - zu) * 1.6);
+          zz(g, cx(p.x) + R * (0.75 + zu * 0.35) + zi * R * 0.1, cx(p.y) - R * (0.9 + zu * 0.7), R * (0.32 + zi * 0.08 + zu * 0.12), '#5A6FB0');
+          g.restore();
+          if (reduced()) break;
+        }
+        // のこりの 拍（小さな 札）
+        var px = cx(p.x) - R * 0.95, py = cx(p.y) - R * 1.05, pw = s * 0.62, ph = s * 0.3;
+        A.rr(g, px - pw / 2, py - ph / 2, pw, ph, ph / 2); g.fillStyle = '#3A2630'; g.fill();
+        g.fillStyle = '#fff'; g.font = '900 ' + Math.round(s * 0.19) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('あと' + left, px, py + 1);
+      } else A.kyuppo(g, cx(p.x), cx(p.y) - R * 0.05, R, o);
     });
     // こうか（星・まつ）
     cur.fx = cur.fx.filter(function (f) {
@@ -475,6 +602,15 @@
       var h = cur.run.col, sp = reduced() ? 0 : now / 400;
       for (var i = 0; i < 3; i++) A.star(g, cx(h.x) + Math.cos(sp + i * 2.1) * s * 0.42, cx(h.y) - s * 0.55 + Math.sin(sp + i * 2.1) * s * 0.12, s * 0.12, '#FFD23F', '#5A3E2B');
     }
+  }
+  // ねむっている しるし（Z を 線で 描く。絵文字は 使わない）
+  function zz(g, x, y, sz, col) {
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      g.strokeStyle = pass ? col : '#fff'; g.lineWidth = Math.max(1.5, sz * (pass ? 0.16 : 0.34));
+      g.beginPath(); g.moveTo(x - sz / 2, y - sz / 2); g.lineTo(x + sz / 2, y - sz / 2); g.lineTo(x - sz / 2, y + sz / 2); g.lineTo(x + sz / 2, y + sz / 2); g.stroke();
+    }
+    g.restore();
   }
   // 表情：早く着いた＝たいくつ（ねむい）／おくれ＝あせ（こまった）／もうすぐ そろう＝わくわく／ぶつかる＝びっくり／ゴールで ハイタッチ＝うれしい
   function face(a, t, now) {
@@ -657,6 +793,7 @@
   $('btn-cl-title').addEventListener('click', function () { SND.tap(); cur = null; show('title'); });
   $('btn-howto').addEventListener('click', function () { SND.tap(); startTutorial('title', null); });
   $('set-tutorial').addEventListener('click', function () { SND.tap(); startTutorial('settings', null); });
+  $('set-bench').addEventListener('click', function () { SND.tap(); startBenchIntro('settings', null); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (curScr !== 'title' || !$('ph-modal').hidden) { e.preventDefault(); goBack(); } } });
 
   /* ---------- もどる（画面の ボタン・Android の 戻る・ブラウザの 戻る は ぜんぶ ここ） ---------- */
@@ -694,6 +831,19 @@
   var TUT = { id: 'tut', name: 'あそびかた', target: 5, map: ['1...', '.#..', '2..G', '....'] };
   var TUT_A = [0, 1, 2, 3, 7, 11], TUT_B = [8, 9, 10, 11], TUT_D = [8, 12, 13, 14, 15, 11];
   var TUT_ORDER = ['a', 'b', 'c', 'd', 'e', 'f'];
+  // ベンチの つかいかた：1 は ベンチを 通って 5拍、2 は 6拍 → ベンチの ＋で 1拍 まって 6拍に そろえる
+  var TUTB = { id: 'tutb', name: 'ベンチ', target: 6, map: ['1b...', '....G', '.....', '2....'] };
+  var TUTB_1 = [0, 1, 2, 3, 4, 9], TUTB_2 = [15, 16, 17, 18, 19, 14, 9], TUTB_ORDER = ['g', 'h', 'i'];
+  function needBenchIntro(def) {   // 4面（はじめての ベンチ）を はじめて ひらく とき 1回だけ
+    return def.id === 's04' && !store.tutB && !(store.stages[def.id] || {}).stars;
+  }
+  function startBenchIntro(origin, pending) {
+    begin({ mode: 'tut', def: TUTB, title: 'ベンチの つかいかた', lead: '' });
+    cur.tut = { kind: 'bench', origin: origin || 'title', pending: pending || null, step: '', allow: -1, demo: false, t0: 0 };
+    cur.paths = [{ path: TUTB_1.slice(), waits: {} }, { path: TUTB_2.slice(), waits: {} }];
+    recompute();
+    tutStep('g');
+  }
   function needTutorial() {
     return !store.tut && !Object.keys(store.stages).length && !Object.keys(store.daily).length;
   }
@@ -711,12 +861,15 @@
       case 'd': return ['2の子を 遠回り させて', '1の子と 同じ ' + A0 + '拍に しよう'];
       case 'e': return ['そろった！ バーが 光ったね', '▶ スタートで 歩かせよう'];
       case 'f': return ['いっしょに 着いて ハイタッチ！', 'ぶつからないように 気をつけてね'];
+      case 'g': return ['ベンチで まてる！ ＋で 1拍 まつ', '1の子が 1拍 はやい。ベンチの ＋を おそう'];
+      case 'h': return ['ぴったり！ バーの 印も そろった', '▶ スタートで 見てみよう'];
+      case 'i': return ['ベンチに すわって 1拍 まったね', 'ステージでも ＋で まてるよ'];
     }
     return ['', ''];
   }
   function tutStep(st) {
     if (!cur || !cur.tut) return;
-    var T = cur.tut; T.step = st; T.t0 = performance.now(); T.demo = false;
+    var T = cur.tut; T.step = st; T.t0 = performance.now(); T.demo = false; T.point = st === 'g' ? '.bctl .bplus' : '';
     T.allow = st === 'a' ? 0 : st === 'd' ? 1 : -1;
     cur.ghost = null;
     if (st === 'a') { cur.ghost = [{ path: TUT_A }]; T.demo = TUT_A; }
@@ -724,14 +877,19 @@
     if (st === 'd' && cur.arr[0] === 5) { cur.ghost = [null, { path: TUT_D }]; T.demo = TUT_D; }
     var lines = tutCaption(st);
     $('coach-txt').innerHTML = lines.map(function (l) { return '<span>' + l + '</span>'; }).join('');
-    $('coach-step').textContent = (TUT_ORDER.indexOf(st) + 1) + ' / ' + TUT_ORDER.length;
+    var ORD = T.kind === 'bench' ? TUTB_ORDER : TUT_ORDER;
+    $('coach-step').textContent = (ORD.indexOf(st) + 1) + ' / ' + ORD.length;
     $('scr-play').setAttribute('data-tut', st);
-    var nx = $('btn-tut-next');
-    nx.hidden = !(st === 'b' || st === 'c' || st === 'f');
-    nx.textContent = st === 'f' ? (T.pending ? 'あそぶ！' : 'おわる') : 'つぎへ';
-    $('btn-tut-skip').hidden = st === 'f';
-    $('btn-run').hidden = st !== 'e'; $('btn-run').disabled = st !== 'e';
-    $('tut-hand').hidden = !T.demo;
+    var nx = $('btn-tut-next'), sk = $('btn-tut-skip');
+    nx.hidden = !(st === 'b' || st === 'c' || st === 'f' || st === 'i');
+    // おわり：あそびかたから 見た ときは「つぎ：ベンチ」（短い ベンチの れんしゅう）も えらべる
+    var toBench = st === 'f' && !T.pending;
+    nx.textContent = st === 'f' || st === 'i' ? (T.pending ? 'あそぶ！' : toBench ? 'つぎ：ベンチ' : 'おわる') : 'つぎへ';
+    sk.hidden = (st === 'f' && !toBench) || st === 'i';
+    sk.textContent = toBench ? 'おわる' : 'スキップ';
+    $('btn-run').hidden = st !== 'e' && st !== 'h'; $('btn-run').disabled = st !== 'e' && st !== 'h';
+    $('tut-hand').hidden = !T.demo && !T.point;
+    renderBenchCtl();
     var tip = $('beat-tip');
     if (st === 'b') {   // 道の 先に 吹き出し（描いているときと 同じ 形）
       requestAnimationFrame(function () {
@@ -742,34 +900,46 @@
       });
     } else tip.hidden = true;
     if (st === 'f') { store.tut = 'done'; save(); }
+    if (st === 'i') { store.tutB = 'done'; save(); }
   }
   // 描き おわった ときに 次の 手順へ
   function tutCheck() {
     var T = cur.tut;
     if (T.step === 'a' && cur.arr[0] >= 0) setTimeout(function () { if (cur && cur.tut === T && T.step === 'a') tutStep('b'); }, 250);
     if (T.step === 'd' && cur.match && !cur.cols.length) setTimeout(function () { if (cur && cur.tut === T && T.step === 'd' && cur.match && !cur.cols.length) tutStep('e'); }, 450);
+    if (T.step === 'g' && cur.match && !cur.cols.length) setTimeout(function () { if (cur && cur.tut === T && T.step === 'g' && cur.match && !cur.cols.length) tutStep('h'); }, 600);
   }
   function tutEnd(how) {
     var T = cur && cur.tut; if (!T) return;
-    if (store.tut !== 'done') { store.tut = how; save(); }
-    $('beat-tip').hidden = true; $('btn-run').hidden = false;
+    if (T.kind === 'bench') { if (store.tutB !== 'done') { store.tutB = how; save(); } }
+    else if (store.tut !== 'done') { store.tut = how; save(); }
+    $('beat-tip').hidden = true; $('btn-run').hidden = false; $('btn-tut-skip').textContent = 'スキップ';
     var p = how === 'leave' ? null : T.pending; cur = null;
     if (p && p.kind === 'stage') { backTo = 'stages'; startStage(p.i); }
     else if (p && p.kind === 'daily') { backTo = 'title'; startDaily(); }
     else show(how === 'leave' && T.pending && T.pending.kind === 'stage' ? 'stages' : T.origin);
   }
   function tutLeave() { tutEnd('leave'); }
-  $('btn-tut-skip').addEventListener('click', function () { SND.tap(); tutEnd('skip'); });
+  $('btn-tut-skip').addEventListener('click', function () { SND.tap(); tutEnd(cur && cur.tut && cur.tut.step === 'f' ? 'done' : 'skip'); });
   $('btn-tut-next').addEventListener('click', function () {
     if (!cur || !cur.tut) return;
     SND.tap();
     var st = cur.tut.step;
-    if (st === 'b') tutStep('c'); else if (st === 'c') tutStep('d'); else if (st === 'f') tutEnd('done');
+    if (st === 'b') tutStep('c'); else if (st === 'c') tutStep('d');
+    else if (st === 'f' && !cur.tut.pending) startBenchIntro(cur.tut.origin, null);
+    else if (st === 'f' || st === 'i') tutEnd('done');
   });
   // お手本の 指：道に そって なぞる（動きを へらす：はじめの ますで 止まった まま）
   function cellPoint(c) { var r = cv.getBoundingClientRect(); return { x: r.left + ((c % cur.S.W) + 0.5) * geo.s, y: r.top + geo.oy + (((c / cur.S.W) | 0) + 0.5) * geo.s }; }
   function tickHand(now) {
     var T = cur.tut, h = $('tut-hand');
+    if (T.point) {   // ボタンを さす 指：とん、とん と おす（動きを へらす：止まった 絵）
+      var el = document.querySelector(T.point), wr = $('board-wrap').getBoundingClientRect();
+      if (!el) { h.hidden = true; return; }
+      var q = el.getBoundingClientRect(), tap = reduced() ? 0 : Math.max(0, Math.sin((now - T.t0) / 1000 * Math.PI * 1.6)) * 8;
+      h.style.transform = 'translate(' + (q.left + q.width / 2 - wr.left - 15) + 'px,' + (q.top + q.height * 0.55 - wr.top - 4 + tap) + 'px)';
+      h.hidden = false; return;
+    }
     if (!T.demo) { h.hidden = true; return; }
     var path = T.demo, per = 0.38, hold = 0.9, n = path.length - 1, f = 0;
     if (!reduced()) { var t = ((now - T.t0) / 1000) % (n * per + hold * 2); f = Math.max(0, Math.min(n, (t - hold * 0.5) / per)); }
@@ -800,7 +970,7 @@
     key: KEY, store: function () { return store; }, cur: function () { return cur; },
     cellPoint: function (c) { var r = cv.getBoundingClientRect(); return { x: r.left + ((c % cur.S.W) + 0.5) * geo.s, y: r.top + geo.oy + (((c / cur.S.W) | 0) + 0.5) * geo.s }; },
     startStage: startStage, startDaily: startDaily, shareText: shareText, reduced: reduced, geo: function () { return geo; },
-    startTutorial: startTutorial, goBack: goBack, screen: function () { return curScr; },
+    startTutorial: startTutorial, startBenchIntro: startBenchIntro, goBack: goBack, screen: function () { return curScr; },
     face: function (a) { return face(a, 0, performance.now()); },
     setBeat: function (sec) { BEAT = sec; }
   };
